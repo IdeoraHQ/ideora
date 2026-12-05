@@ -4,7 +4,7 @@ import { MessageSquare, Users, ArrowRight } from 'lucide-react';
 import type { DiscoverablePerson } from '@/types';
 import type { RecentIdeaDiscussion } from '@/services/api/ideas';
 import { cn } from '@/utils/cn';
-
+import { CommunityChannelsCard } from './CommunityChannelsCard';
 interface ExploreCommunitySidebarProps {
   contributors: DiscoverablePerson[];
   discussions: RecentIdeaDiscussion[];
@@ -46,6 +46,9 @@ export const ExploreCommunitySidebar: React.FC<ExploreCommunitySidebarProps> = (
           <ArrowRight className="h-3 w-3" />
         </Link>
       </div>
+
+      {/* Join Community Channels */}
+      <CommunityChannelsCard variant="grid" />
 
       {/* Trending Contributors */}
       <div className="rounded-2xl border border-surface-border bg-surface-white p-4 shadow-2xs space-y-4">

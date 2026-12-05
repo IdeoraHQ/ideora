@@ -7,3 +7,4 @@ export * from './IdeaFilters';
 export * from './IdeaFilterDrawer';
 export * from './IdeaDiscoveryShortcuts';
 
+export * from './CommunityChannelsCard';
