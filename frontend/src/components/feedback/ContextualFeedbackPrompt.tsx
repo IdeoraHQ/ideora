@@ -11,6 +11,7 @@ import type { FeedbackPromptState, FeedbackType } from '@/types';
 
 const EXCLUDED_PATH_PREFIXES = [
   '/auth',
+  '/account-restricted',
   '/forgot-password',
   '/reset-password',
   '/admin',
@@ -51,7 +52,7 @@ function isStateEligibleToPrompt(state: FeedbackPromptState | null): boolean {
 }
 
 export const ContextualFeedbackPrompt: React.FC = () => {
-  const { isAuthenticated, profile, loading } = useAuth();
+  const { isAuthenticated, isRestricted, profile, loading } = useAuth();
   const location = useLocation();
 
   const [promptState, setPromptState] = useState<FeedbackPromptState | null>(null);
@@ -260,7 +261,7 @@ export const ContextualFeedbackPrompt: React.FC = () => {
     }, 1800);
   };
 
-  if (!isOpen || !isAuthenticated || !promptState) {
+  if (!isOpen || !isAuthenticated || isRestricted || !promptState) {
     return null;
   }
 

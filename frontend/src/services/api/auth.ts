@@ -1,5 +1,10 @@
 import { supabase } from '@/services/supabase/client';
-import type { UserProfile, UserRole } from '@/types';
+import type {
+  AccountRestrictionInfo,
+  AccountReviewRequest,
+  UserProfile,
+  UserRole,
+} from '@/types';
 
 export interface SignUpPayload {
   email: string;
@@ -11,12 +16,104 @@ export interface SignUpPayload {
   bio?: string;
 }
 
+export async function fetchMyAccountRestriction(): Promise<AccountRestrictionInfo | null> {
+  try {
+    const { data, error } = await supabase.rpc('get_my_account_restriction');
+    if (!error) {
+      const row = (Array.isArray(data) ? data[0] : data) as
+        | {
+            account_status: 'active' | 'suspended' | 'banned';
+            status_reason: string | null;
+            restricted_since?: string | null;
+            suspended_until: string | null;
+            is_restricted: boolean;
+          }
+        | undefined;
+      if (row) {
+        return {
+          accountStatus: row.account_status,
+          statusReason: row.status_reason ?? null,
+          restrictedSince: row.restricted_since ?? null,
+          suspendedUntil: row.suspended_until ?? null,
+          isRestricted: Boolean(row.is_restricted),
+        };
+      }
+      return null;
+    }
+
+    // Backwards-compatible fallback if get_my_account_restriction is unavailable
+    const { data: activeFlag, error: activeErr } = await supabase.rpc('is_active_user');
+    if (!activeErr && activeFlag === false) {
+      return {
+        accountStatus: 'banned',
+        statusReason: null,
+        restrictedSince: null,
+        suspendedUntil: null,
+        isRestricted: true,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchMyAccountReviewRequests(): Promise<{
+  data: AccountReviewRequest[];
+  error: Error | null;
+}> {
+  try {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session?.user) {
+      return { data: [], error: null };
+    }
+
+    const { data, error } = await supabase
+      .from('account_review_requests')
+      .select('*')
+      .eq('user_id', session.user.id)
+      .order('created_at', { ascending: false })
+      .limit(10);
+
+    if (error) throw error;
+    return { data: (data as AccountReviewRequest[]) || [], error: null };
+  } catch (err) {
+    return { data: [], error: err as Error };
+  }
+}
+
+export async function submitAccountReviewRequest(message: string): Promise<{
+  data: AccountReviewRequest | null;
+  error: Error | null;
+}> {
+  try {
+    const clean = message.trim();
+    if (clean.length < 20 || clean.length > 2000) {
+      throw new Error(
+        'Please provide between 20 and 2000 characters explaining your review request.'
+      );
+    }
+
+    const { data, error } = await supabase.rpc('submit_account_review_request', {
+      p_message: clean,
+    });
+    if (error) throw error;
+    return { data: data as AccountReviewRequest, error: null };
+  } catch (err) {
+    return { data: null, error: err as Error };
+  }
+}
+
 /**
- * Retrieve the currently authenticated user profile
+ * Retrieve the currently authenticated user profile or restriction state
  */
 export async function getCurrentUserProfile(): Promise<{
   profile: UserProfile | null;
   error: Error | null;
+  restriction: AccountRestrictionInfo | null;
+  sessionUserId: string | null;
 }> {
   try {
     const {
@@ -25,7 +122,17 @@ export async function getCurrentUserProfile(): Promise<{
     } = await supabase.auth.getSession();
 
     if (sessionError || !session?.user) {
-      return { profile: null, error: null };
+      return { profile: null, error: null, restriction: null, sessionUserId: null };
+    }
+
+    const restriction = await fetchMyAccountRestriction();
+    if (restriction?.isRestricted) {
+      return {
+        profile: null,
+        error: null,
+        restriction,
+        sessionUserId: session.user.id,
+      };
     }
 
     const { data, error } = await supabase
@@ -40,11 +147,21 @@ export async function getCurrentUserProfile(): Promise<{
       if ((error as any).status === 401 || (error as any).code === 'PGRST301') {
         await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
       }
-      return { profile: null, error: null };
+      return { profile: null, error: null, restriction: null, sessionUserId: null };
     }
-    return { profile: data, error: null };
+    return {
+      profile: data,
+      error: null,
+      restriction: null,
+      sessionUserId: session.user.id,
+    };
   } catch (err) {
-    return { profile: null, error: err as Error };
+    return {
+      profile: null,
+      error: err as Error,
+      restriction: null,
+      sessionUserId: null,
+    };
   }
 }
 
@@ -54,15 +171,37 @@ export async function getCurrentUserProfile(): Promise<{
 export async function signInWithEmail(
   email: string,
   password: string
-): Promise<{ profile: UserProfile | null; error: Error | null }> {
+): Promise<{
+  profile: UserProfile | null;
+  error: Error | null;
+  restriction: AccountRestrictionInfo | null;
+  sessionUserId: string | null;
+}> {
   try {
     const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
     });
 
-    if (error) throw error;
+    if (error) {
+      if (/user is banned/i.test(error.message)) {
+        throw new Error(
+          'Your account access is currently restricted. Please contact support or try again shortly.'
+        );
+      }
+      throw error;
+    }
     if (!data.user) throw new Error('Authentication failed');
+
+    const restriction = await fetchMyAccountRestriction();
+    if (restriction?.isRestricted) {
+      return {
+        profile: null,
+        error: null,
+        restriction,
+        sessionUserId: data.user.id,
+      };
+    }
 
     const { data: profile } = await supabase
       .from('profiles')
@@ -70,9 +209,19 @@ export async function signInWithEmail(
       .eq('id', data.user.id)
       .maybeSingle();
 
-    return { profile: profile || null, error: null };
+    return {
+      profile: profile || null,
+      error: null,
+      restriction: null,
+      sessionUserId: data.user.id,
+    };
   } catch (err) {
-    return { profile: null, error: err as Error };
+    return {
+      profile: null,
+      error: err as Error,
+      restriction: null,
+      sessionUserId: null,
+    };
   }
 }
 

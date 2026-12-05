@@ -1,5 +1,7 @@
 import React from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 import { MainLayout } from '@/layouts/MainLayout';
 import { DashboardLayout } from '@/layouts/DashboardLayout';
 import { HomePage } from '@/pages/HomePage';
@@ -9,6 +11,7 @@ import { IdeoraMatchPage } from '@/pages/IdeoraMatchPage';
 import { AboutPage } from '@/pages/AboutPage';
 import { AuthPage } from '@/pages/AuthPage';
 import { AuthCallbackPage } from '@/pages/AuthCallbackPage';
+import { AccountRestrictedPage } from '@/pages/AccountRestrictedPage';
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
 import { CreateIdeaPage } from '@/pages/CreateIdeaPage';
@@ -37,14 +40,62 @@ import { PrivacyPolicyPage } from '@/pages/PrivacyPolicyPage';
 import { TermsOfServicePage } from '@/pages/TermsOfServicePage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 
+const PROTECTED_LOADING_GUARD_PREFIXES = [
+  '/dashboard',
+  '/notifications',
+  '/messages',
+  '/ai',
+  '/projects',
+  '/feedback',
+  '/settings',
+  '/admin',
+  '/ideas/new',
+];
+
+const RestrictionGuard: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => {
+  const { loading, isRestricted } = useAuth();
+  const location = useLocation();
+
+  if (isRestricted && location.pathname !== '/account-restricted') {
+    return <Navigate to="/account-restricted" replace />;
+  }
+
+  const shouldWaitForAuthCheck =
+    loading &&
+    PROTECTED_LOADING_GUARD_PREFIXES.some(
+      (prefix) =>
+        location.pathname === prefix ||
+        location.pathname.startsWith(`${prefix}/`)
+    );
+
+  if (shouldWaitForAuthCheck) {
+    return (
+      <div className="min-h-screen bg-surface-soft flex items-center justify-center p-4">
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-surface-border bg-surface-white px-7 py-6 shadow-sm">
+          <Loader2 className="h-6 w-6 animate-spin text-brand-royal" />
+          <p className="text-xs font-medium text-typography-slate">
+            Verifying account status...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return <>{children}</>;
+};
+
 export const AppRoutes: React.FC = () => {
   return (
-    <Routes>
-      {/* 1. Dedicated Standalone Authentication & Account Security Pages */}
-      <Route path="/auth" element={<AuthPage />} />
-      <Route path="/auth/callback" element={<AuthCallbackPage />} />
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/reset-password" element={<ResetPasswordPage />} />
+    <RestrictionGuard>
+      <Routes>
+        {/* 1. Dedicated Standalone Authentication & Account Security Pages */}
+        <Route path="/auth" element={<AuthPage />} />
+        <Route path="/auth/callback" element={<AuthCallbackPage />} />
+        <Route path="/account-restricted" element={<AccountRestrictedPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
 
       {/* 2. Public Marketing and Discovery Routes wrapped in MainLayout (Navbar + Footer) */}
       <Route path="/" element={<MainLayout />}>
@@ -114,10 +165,11 @@ export const AppRoutes: React.FC = () => {
         </Route>
       </Route>
 
-      {/* 404 Fallback */}
-      <Route element={<MainLayout />}>
-        <Route path="*" element={<NotFoundPage />} />
-      </Route>
-    </Routes>
+        {/* 404 Fallback */}
+        <Route element={<MainLayout />}>
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
+    </RestrictionGuard>
   );
 };

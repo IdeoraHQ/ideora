@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Users,
   Lightbulb,
@@ -10,6 +11,8 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
+  MessageSquareText,
+  ArrowRight,
 } from 'lucide-react';
 import {
   fetchAdminPlatformStats,
@@ -17,10 +20,16 @@ import {
   fetchRecentAdminAuditLogs,
   fetchAdminOpenReports,
   fetchAdminFlaggedIdeas,
+  fetchAdminAccountReviewRequests,
   type AdminProjectOverviewItem,
   type AdminModeratedIdeaSummary,
 } from '@/services/api/admin';
-import type { AdminAuditLog, AdminPlatformStats, Report } from '@/types';
+import type {
+  AdminAccountReviewRequestItem,
+  AdminAuditLog,
+  AdminPlatformStats,
+  Report,
+} from '@/types';
 import { PROJECT_STATUS_META } from '@/utils/projectStatus';
 import { cn } from '@/utils/cn';
 
@@ -30,6 +39,7 @@ export const AdminOverviewPage: React.FC = () => {
   const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
   const [openReports, setOpenReports] = useState<Report[]>([]);
   const [flaggedIdeas, setFlaggedIdeas] = useState<AdminModeratedIdeaSummary[]>([]);
+  const [pendingReviews, setPendingReviews] = useState<AdminAccountReviewRequestItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,13 +47,14 @@ export const AdminOverviewPage: React.FC = () => {
     setLoading(true);
     setError(null);
 
-    const [statsRes, projectsRes, logsRes, reportsRes, flaggedRes] =
+    const [statsRes, projectsRes, logsRes, reportsRes, flaggedRes, reviewsRes] =
       await Promise.all([
         fetchAdminPlatformStats(),
         fetchAdminProjectsOverview(),
         fetchRecentAdminAuditLogs(8),
         fetchAdminOpenReports(5),
         fetchAdminFlaggedIdeas(5),
+        fetchAdminAccountReviewRequests({ status: 'pending', limit: 20 }),
       ]);
 
     const firstError =
@@ -62,6 +73,7 @@ export const AdminOverviewPage: React.FC = () => {
     setAuditLogs(logsRes.data);
     setOpenReports(reportsRes.data);
     setFlaggedIdeas(flaggedRes.data);
+    setPendingReviews(reviewsRes.error ? [] : reviewsRes.data);
     setLoading(false);
   }, []);
 
@@ -135,6 +147,33 @@ export const AdminOverviewPage: React.FC = () => {
           >
             Retry
           </button>
+        </div>
+      )}
+
+      {/* Pending Account Review Alert */}
+      {pendingReviews.length > 0 && (
+        <div className="rounded-2xl border border-brand-pale bg-brand-ice/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-royal text-white">
+              <MessageSquareText className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-typography-navy">
+                {pendingReviews.length} Pending Account Review Request
+                {pendingReviews.length === 1 ? '' : 's'}
+              </p>
+              <p className="text-xs text-typography-slate break-words">
+                Latest appeal from @{pendingReviews[0].username} ({pendingReviews[0].restriction_status}) awaiting administrator decision.
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/admin/users?tab=reviews"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-royal px-4 py-2 text-xs font-semibold text-white hover:bg-brand-deep transition-colors shrink-0 self-start sm:self-auto"
+          >
+            <span>Open Review Queue</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
       )}
 

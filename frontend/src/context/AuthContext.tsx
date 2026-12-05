@@ -15,20 +15,30 @@ import {
   signOutUser,
   type SignUpPayload,
 } from '@/services/api/auth';
-import type { UserProfile } from '@/types';
+import { invalidateIdeasCache } from '@/services/api/ideas';
+import type { AccountRestrictionInfo, UserProfile } from '@/types';
 
 interface AuthContextValue {
   profile: UserProfile | null;
   loading: boolean;
   isAuthenticated: boolean;
-  signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
+  isRestricted: boolean;
+  accountRestriction: AccountRestrictionInfo | null;
+  sessionUserId: string | null;
+  signIn: (
+    email: string,
+    password: string
+  ) => Promise<{ error: Error | null; isRestricted?: boolean }>;
   signUp: (
     payload: SignUpPayload
   ) => Promise<{ error: Error | null; requiresEmailVerification?: boolean }>;
   signInGoogle: (nextPath?: string) => Promise<{ error: Error | null }>;
   signInGithub: (nextPath?: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
-  refreshProfile: () => Promise<void>;
+  refreshProfile: () => Promise<{
+    profile: UserProfile | null;
+    restriction: AccountRestrictionInfo | null;
+  }>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -37,30 +47,57 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [accountRestriction, setAccountRestriction] =
+    useState<AccountRestrictionInfo | null>(null);
+  const [sessionUserId, setSessionUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
-  const saveProfile = useCallback((p: UserProfile | null) => {
-    setProfile(p);
-  }, []);
+  const applyAuthState = useCallback(
+    (next: {
+      profile: UserProfile | null;
+      restriction: AccountRestrictionInfo | null;
+      sessionUserId: string | null;
+    }) => {
+      if (!next.profile || next.restriction?.isRestricted) {
+        invalidateIdeasCache();
+      }
+      setSessionUserId(next.sessionUserId);
+      setAccountRestriction(next.restriction);
+      setProfile(next.restriction?.isRestricted ? null : next.profile);
+    },
+    []
+  );
 
   const refreshProfile = useCallback(async () => {
     try {
-      const { profile: current } = await getCurrentUserProfile();
-      saveProfile(current);
+      const result = await getCurrentUserProfile();
+      applyAuthState({
+        profile: result.profile,
+        restriction: result.restriction,
+        sessionUserId: result.sessionUserId,
+      });
+      return {
+        profile: result.restriction?.isRestricted ? null : result.profile,
+        restriction: result.restriction,
+      };
     } catch {
-      saveProfile(null);
+      applyAuthState({ profile: null, restriction: null, sessionUserId: null });
+      return { profile: null, restriction: null };
     } finally {
       setLoading(false);
     }
-  }, [saveProfile]);
+  }, [applyAuthState]);
 
   useEffect(() => {
     let mounted = true;
 
-    // Fetch initial profile in background (never blocks UI if cached)
-    void getCurrentUserProfile().then(({ profile: current }) => {
+    void getCurrentUserProfile().then((result) => {
       if (mounted) {
-        saveProfile(current);
+        applyAuthState({
+          profile: result.profile,
+          restriction: result.restriction,
+          sessionUserId: result.sessionUserId,
+        });
         setLoading(false);
       }
     });
@@ -71,15 +108,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!mounted) return;
 
       if (event === 'SIGNED_OUT' || !session) {
-        saveProfile(null);
+        applyAuthState({ profile: null, restriction: null, sessionUserId: null });
         setLoading(false);
         return;
       }
 
-      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
-        const { profile: current } = await getCurrentUserProfile();
+      if (
+        event === 'SIGNED_IN' ||
+        event === 'TOKEN_REFRESHED' ||
+        event === 'USER_UPDATED' ||
+        event === 'MFA_CHALLENGE_VERIFIED'
+      ) {
+        const result = await getCurrentUserProfile();
         if (mounted) {
-          saveProfile(current);
+          applyAuthState({
+            profile: result.profile,
+            restriction: result.restriction,
+            sessionUserId: result.sessionUserId,
+          });
           setLoading(false);
         }
       }
@@ -89,14 +135,82 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       mounted = false;
       subscription.unsubscribe();
     };
-  }, [saveProfile]);
+  }, [applyAuthState]);
+
+  // Real-time & focus enforcement so mid-session bans/suspensions or restorations
+  // take effect immediately without waiting for a manual page refresh.
+  useEffect(() => {
+    if (!sessionUserId) return;
+
+    const handleFocus = () => {
+      if (document.visibilityState === 'hidden') return;
+      void refreshProfile();
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleFocus);
+
+    const channel = supabase
+      .channel(`account-security-${sessionUserId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'profile_security_status',
+          filter: `user_id=eq.${sessionUserId}`,
+        },
+        () => {
+          void refreshProfile();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleFocus);
+      void supabase.removeChannel(channel);
+    };
+  }, [sessionUserId, refreshProfile]);
+
+  // Automatic suspension expiry re-check when a defined expiry timestamp passes
+  useEffect(() => {
+    if (
+      !accountRestriction?.isRestricted ||
+      accountRestriction.accountStatus !== 'suspended' ||
+      !accountRestriction.suspendedUntil
+    ) {
+      return;
+    }
+
+    const expiryMs = Date.parse(accountRestriction.suspendedUntil);
+    if (Number.isNaN(expiryMs)) return;
+
+    const delayMs = Math.max(500, expiryMs - Date.now() + 1000);
+    if (delayMs > 2_147_483_647) return;
+
+    const timer = window.setTimeout(() => {
+      void refreshProfile();
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [accountRestriction, refreshProfile]);
 
   const signIn = async (email: string, password: string) => {
-    const { profile: loggedIn, error } = await signInWithEmail(email, password);
-    if (!error && loggedIn) {
-      saveProfile(loggedIn);
+    const result = await signInWithEmail(email, password);
+    if (!result.error) {
+      applyAuthState({
+        profile: result.profile,
+        restriction: result.restriction,
+        sessionUserId: result.sessionUserId,
+      });
     }
-    return { error };
+    return {
+      error: result.error,
+      isRestricted: Boolean(result.restriction?.isRestricted),
+    };
   };
 
   const signUp = async (payload: SignUpPayload) => {
@@ -106,7 +220,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       requiresEmailVerification,
     } = await signUpWithEmail(payload);
     if (!error && created) {
-      saveProfile(created);
+      applyAuthState({
+        profile: created,
+        restriction: null,
+        sessionUserId: created.id,
+      });
     }
     return { error, requiresEmailVerification };
   };
@@ -123,7 +241,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const signOut = async () => {
     await signOutUser();
-    saveProfile(null);
+    applyAuthState({ profile: null, restriction: null, sessionUserId: null });
   };
 
   return (
@@ -131,7 +249,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       value={{
         profile,
         loading,
-        isAuthenticated: Boolean(profile),
+        isAuthenticated: Boolean(profile) && !accountRestriction?.isRestricted,
+        isRestricted: Boolean(accountRestriction?.isRestricted),
+        accountRestriction,
+        sessionUserId,
         signIn,
         signUp,
         signInGoogle,

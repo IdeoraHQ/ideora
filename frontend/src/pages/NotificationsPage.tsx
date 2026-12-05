@@ -15,6 +15,7 @@ import {
   Inbox,
   Filter,
   Check,
+  ShieldAlert,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -27,7 +28,7 @@ import { cn } from '@/utils/cn';
 
 export const NotificationsPage: React.FC = () => {
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, profile } = useAuth();
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
@@ -136,6 +137,11 @@ export const NotificationsPage: React.FC = () => {
       return;
     }
 
+    if (notif.type === 'account_review') {
+      navigate(profile?.role === 'admin' ? '/admin/users?tab=reviews' : '/notifications');
+      return;
+    }
+
     if (notif.idea?.slug) {
       navigate(`/ideas/${notif.idea.slug}`);
       return;
@@ -229,6 +235,13 @@ export const NotificationsPage: React.FC = () => {
           bg: 'bg-brand-ice text-brand-royal border-brand-pale',
           badgeText: 'Feedback Update',
           actionText: 'View Feedback',
+        };
+      case 'account_review':
+        return {
+          icon: ShieldAlert,
+          bg: 'bg-amber-50 text-amber-700 border-amber-200',
+          badgeText: 'Account Review',
+          actionText: profile?.role === 'admin' ? 'Review Appeal' : 'View Status',
         };
       default:
         return {
@@ -512,12 +525,12 @@ export const NotificationsPage: React.FC = () => {
                     </div>
 
                     {/* Notification Title */}
-                    <h2 className="text-sm font-semibold text-typography-navy group-hover:text-brand-royal transition-colors leading-snug break-all [word-break:break-all]">
+                    <h2 className="text-sm font-semibold text-typography-navy group-hover:text-brand-royal transition-colors leading-snug break-words">
                       {notif.title}
                     </h2>
 
                     {/* Notification Message Text */}
-                    <p className="text-xs font-normal text-typography-slate leading-relaxed break-all [word-break:break-all]">
+                    <p className="text-xs font-normal text-typography-slate leading-relaxed break-words">
                       {notif.content}
                     </p>
 

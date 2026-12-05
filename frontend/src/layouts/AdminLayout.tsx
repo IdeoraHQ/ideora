@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { NavLink, Link, Outlet, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
+import { NavLink, Link, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   Users,
@@ -21,6 +21,8 @@ import { IdeoraLogo } from '@/components/IdeoraLogo';
 import { ThemeToggle } from '@/components/common';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { useAuth } from '@/context/AuthContext';
+import { fetchAdminAccountReviewRequests } from '@/services/api/admin';
+import { supabase } from '@/services/supabase/client';
 import { cn } from '@/utils/cn';
 
 interface AdminNavItem {
@@ -91,7 +93,44 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
 export const AdminLayout: React.FC = () => {
   const { profile, signOut } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [pendingReviewsCount, setPendingReviewsCount] = useState(0);
+
+  const loadPendingReviewsCount = useCallback(async () => {
+    const { data, error } = await fetchAdminAccountReviewRequests({
+      status: 'pending',
+      limit: 50,
+    });
+    if (!error) {
+      setPendingReviewsCount(data.length);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPendingReviewsCount();
+  }, [loadPendingReviewsCount, location.pathname]);
+
+  useEffect(() => {
+    const channel = supabase
+      .channel('admin-review-requests-badge')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'account_review_requests',
+        },
+        () => {
+          void loadPendingReviewsCount();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [loadPendingReviewsCount]);
 
   const handleSignOut = async () => {
     await signOut();
@@ -144,9 +183,19 @@ export const AdminLayout: React.FC = () => {
           >
             <Icon className="h-4 w-4 shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
-              <span className="block text-xs font-semibold truncate">
-                {item.label}
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="block text-xs font-semibold truncate">
+                  {item.label}
+                </span>
+                {item.to === '/admin/users' && pendingReviewsCount > 0 && (
+                  <span
+                    title={`${pendingReviewsCount} pending account review request${pendingReviewsCount === 1 ? '' : 's'}`}
+                    className="inline-flex items-center justify-center rounded-full bg-brand-royal px-1.5 py-0.5 text-[10px] font-bold text-white shrink-0"
+                  >
+                    {pendingReviewsCount}
+                  </span>
+                )}
+              </div>
               <span className="block text-[11px] text-typography-slate truncate mt-0.5">
                 {item.description}
               </span>

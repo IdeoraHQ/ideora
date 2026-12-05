@@ -163,11 +163,11 @@ export const IdeaCard: React.FC<IdeaCardProps> = ({
 
         {/* 2. Main Title & Elevator Summary */}
         <Link to={`/ideas/${idea.slug}`} className="block group/link min-w-0 max-w-full overflow-hidden">
-          <h3 className="text-base sm:text-lg font-medium text-typography-navy tracking-tight group-hover/link:text-brand-royal transition-colors flex items-start justify-between gap-2 break-all [word-break:break-all]">
-            <span className="min-w-0">{idea.title}</span>
+          <h3 className="text-base sm:text-lg font-medium text-typography-navy tracking-tight group-hover/link:text-brand-royal transition-colors flex items-start justify-between gap-2 min-w-0 break-words">
+            <span className="min-w-0 flex-1 break-words">{idea.title}</span>
             <ArrowUpRight className="h-4 w-4 shrink-0 mt-1 text-typography-muted group-hover/link:text-brand-royal group-hover/link:translate-x-0.5 group-hover/link:-translate-y-0.5 transition-all" />
           </h3>
-          <p className="mt-2 text-xs sm:text-sm font-normal text-typography-slate leading-relaxed line-clamp-2 break-all [word-break:break-all]">
+          <p className="mt-2 text-xs sm:text-sm font-normal text-typography-slate leading-relaxed line-clamp-2 break-words">
             {idea.summary}
           </p>
         </Link>

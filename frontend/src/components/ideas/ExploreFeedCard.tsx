@@ -220,14 +220,14 @@ export const ExploreFeedCard: React.FC<ExploreFeedCardProps> = ({
       </div>
 
       {/* Title + Summary */}
-      <Link to={`/ideas/${idea.slug}`} className="mt-4 block group/title">
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="text-lg sm:text-xl font-semibold text-typography-navy group-hover/title:text-brand-royal transition-colors leading-snug">
+      <Link to={`/ideas/${idea.slug}`} className="mt-4 block group/title min-w-0">
+        <div className="flex items-start justify-between gap-3 min-w-0">
+          <h2 className="text-lg sm:text-xl font-semibold text-typography-navy group-hover/title:text-brand-royal transition-colors leading-snug min-w-0 flex-1 break-words">
             {idea.title}
           </h2>
           <ArrowUpRight className="h-4 w-4 shrink-0 text-typography-muted group-hover/title:text-brand-royal group-hover/title:translate-x-0.5 group-hover/title:-translate-y-0.5 transition-transform mt-1" />
         </div>
-        <p className="mt-2 text-sm text-typography-slate line-clamp-2 leading-relaxed">
+        <p className="mt-2 text-sm text-typography-slate line-clamp-2 leading-relaxed break-words">
           {idea.summary}
         </p>
       </Link>

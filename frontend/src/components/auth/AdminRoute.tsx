@@ -14,6 +14,7 @@ import { AdminMfaGate } from './AdminMfaGate';
 export const AdminRoute: React.FC = () => {
   const { profile, loading: authLoading, isAuthenticated } = useAuth();
   const [verifying, setVerifying] = useState<boolean>(true);
+  const [isActiveDbUser, setIsActiveDbUser] = useState<boolean>(false);
   const [isDbAdmin, setIsDbAdmin] = useState<boolean>(false);
   const [mfaVerified, setMfaVerified] = useState<boolean>(false);
   const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
@@ -22,6 +23,7 @@ export const AdminRoute: React.FC = () => {
     if (authLoading) return;
 
     if (!isAuthenticated || !profile || profile.role !== 'admin') {
+      setIsActiveDbUser(false);
       setIsDbAdmin(false);
       setMfaVerified(false);
       setMfaFactorId(null);
@@ -30,21 +32,36 @@ export const AdminRoute: React.FC = () => {
     }
 
     try {
-      const [{ data: adminOk, error: adminErr }, { data: aalData }, { data: factorsData }] =
-        await Promise.all([
-          supabase.rpc('is_admin'),
-          supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
-          supabase.auth.mfa.listFactors(),
-        ]);
+      await supabase.auth.getSession();
+      const [
+        { data: activeOk, error: activeErr },
+        { data: aalData },
+        { data: factorsData },
+      ] = await Promise.all([
+        supabase.rpc('is_active_user'),
+        supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+        supabase.auth.mfa.listFactors(),
+      ]);
 
-      const dbAdmin = !adminErr && Boolean(adminOk);
+      const isActive = !activeErr && Boolean(activeOk);
       const verifiedTotp = (factorsData?.totp ?? []).find((f) => f.status === 'verified');
       const isAal2 = aalData?.currentLevel === 'aal2' && Boolean(verifiedTotp);
 
+      // Only query `is_admin()` once MFA (aal2) is satisfied; at aal1,
+      // `public.is_admin()` intentionally returns false when a verified TOTP
+      // factor exists so admins must complete `<AdminMfaGate />` first.
+      let dbAdmin = false;
+      if (isActive && isAal2) {
+        const { data: adminOk, error: adminErr } = await supabase.rpc('is_admin');
+        dbAdmin = !adminErr && Boolean(adminOk);
+      }
+
+      setIsActiveDbUser(isActive);
       setIsDbAdmin(dbAdmin);
       setMfaFactorId(verifiedTotp?.id ?? null);
       setMfaVerified(isAal2);
     } catch {
+      setIsActiveDbUser(false);
       setIsDbAdmin(false);
       setMfaVerified(false);
       setMfaFactorId(null);
@@ -71,10 +88,10 @@ export const AdminRoute: React.FC = () => {
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/auth" replace />;
+    return <Navigate to="/auth" state={{ from: '/admin' }} replace />;
   }
 
-  if (profile?.role !== 'admin' || !isDbAdmin) {
+  if (profile?.role !== 'admin' || !isActiveDbUser) {
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -89,6 +106,10 @@ export const AdminRoute: React.FC = () => {
         }}
       />
     );
+  }
+
+  if (!isDbAdmin) {
+    return <Navigate to="/dashboard" replace />;
   }
 
   return <Outlet />;

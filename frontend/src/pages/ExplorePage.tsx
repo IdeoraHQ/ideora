@@ -6,6 +6,11 @@ import {
   MessageSquare,
   ArrowUpDown,
   RotateCcw,
+  Lock,
+  ArrowRight,
+  Users,
+  Lightbulb,
+  Briefcase,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { usePresence } from '@/context/PresenceContext';
@@ -16,7 +21,9 @@ import {
   fetchUserUpvotedIdeaIds,
   searchDiscoverablePeople,
   fetchRecentIdeaDiscussions,
+  fetchPlatformStats,
   type RecentIdeaDiscussion,
+  type PlatformStats,
 } from '@/services/api';
 import type { Idea, DiscoverablePerson } from '@/types';
 import {
@@ -34,7 +41,7 @@ import { CustomSelect } from '@/components/common/CustomSelect';
 export const ExplorePage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, loading: authLoading } = useAuth();
   const { isUserOnline } = usePresence();
 
   // Search input state (pre-populate from URL query if user typed into DashboardHeader)
@@ -59,10 +66,21 @@ export const ExplorePage: React.FC = () => {
   const [contributors, setContributors] = useState<DiscoverablePerson[]>([]);
   const [discussions, setDiscussions] = useState<RecentIdeaDiscussion[]>([]);
   const [loadingCommunity, setLoadingCommunity] = useState(true);
+  const [platformStats, setPlatformStats] = useState<PlatformStats | null>(null);
 
-  // Load ideas exclusively from Supabase API (no hardcoded fallback)
+  // Load ideas exclusively from Supabase API when authenticated; fetch aggregate counts otherwise
   const loadIdeas = useCallback(async () => {
+    if (authLoading) return;
     setLoading(true);
+
+    if (!isAuthenticated) {
+      const stats = await fetchPlatformStats();
+      setPlatformStats(stats);
+      setRawIdeas([]);
+      setUpvotedIds([]);
+      setLoading(false);
+      return;
+    }
 
     try {
       const [{ data }, userUpvoted] = await Promise.all([
@@ -78,9 +96,17 @@ export const ExplorePage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [authLoading, isAuthenticated]);
 
   const loadCommunityFeed = useCallback(async () => {
+    if (authLoading) return;
+    if (!isAuthenticated) {
+      setContributors([]);
+      setDiscussions([]);
+      setLoadingCommunity(false);
+      return;
+    }
+
     setLoadingCommunity(true);
     try {
       const [peopleRes, discussionsRes] = await Promise.all([
@@ -95,7 +121,7 @@ export const ExplorePage: React.FC = () => {
     } finally {
       setLoadingCommunity(false);
     }
-  }, []);
+  }, [authLoading, isAuthenticated]);
 
   useEffect(() => {
     void loadIdeas();
@@ -293,12 +319,72 @@ export const ExplorePage: React.FC = () => {
         </div>
       </div>
 
-      {/* 2. Discovery Shortcuts (Top of page quick toggles with live counts) */}
-      <IdeaDiscoveryShortcuts
-        activeShortcut={activeShortcut}
-        onSelect={(key) => setActiveShortcut(key)}
-        counts={shortcutCounts}
-      />
+      {!authLoading && !isAuthenticated ? (
+        <div className="rounded-3xl border border-surface-border bg-surface-white p-8 sm:p-12 shadow-2xs text-center max-w-2xl mx-auto space-y-6">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-ice border border-brand-pale text-brand-royal">
+            <Lock className="h-6 w-6" />
+          </div>
+
+          <div className="space-y-2">
+            <h2 className="text-2xl sm:text-3xl font-light text-typography-navy font-heading tracking-tight">
+              Sign in to browse {loading ? '...' : platformStats?.totalIdeas ?? 0} ideas
+            </h2>
+            <p className="text-sm text-typography-slate leading-relaxed max-w-lg mx-auto">
+              Ideora currently hosts {loading ? 'active' : platformStats?.totalIdeas ?? 0} published ideas and{' '}
+              {loading ? 'multiple' : platformStats?.openRoles ?? 0} open collaboration roles across{' '}
+              {loading ? 'our' : platformStats?.totalBuilders ?? 0} builders. Sign in or create a free account to explore every project and apply to collaborate.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3 max-w-md mx-auto">
+            <div className="rounded-2xl border border-surface-border bg-surface-soft p-3">
+              <Lightbulb className="mx-auto h-4 w-4 text-brand-royal mb-1" />
+              <span className="block text-lg font-bold text-typography-navy font-heading">
+                {loading ? '-' : platformStats?.totalIdeas ?? 0}
+              </span>
+              <span className="block text-[11px] text-typography-slate">Published Ideas</span>
+            </div>
+            <div className="rounded-2xl border border-surface-border bg-surface-soft p-3">
+              <Users className="mx-auto h-4 w-4 text-brand-royal mb-1" />
+              <span className="block text-lg font-bold text-typography-navy font-heading">
+                {loading ? '-' : platformStats?.totalBuilders ?? 0}
+              </span>
+              <span className="block text-[11px] text-typography-slate">Builders</span>
+            </div>
+            <div className="rounded-2xl border border-surface-border bg-surface-soft p-3">
+              <Briefcase className="mx-auto h-4 w-4 text-brand-royal mb-1" />
+              <span className="block text-lg font-bold text-typography-navy font-heading">
+                {loading ? '-' : platformStats?.openRoles ?? 0}
+              </span>
+              <span className="block text-[11px] text-typography-slate">Active Roles</span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => navigate('/auth', { state: { from: '/explore' } })}
+              className="inline-flex items-center gap-2 rounded-xl bg-brand-royal px-6 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm hover:bg-brand-deep transition-colors"
+            >
+              <span>Sign In or Create Account</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+            <Link
+              to="/"
+              className="inline-flex items-center gap-2 rounded-xl border border-surface-border bg-surface-soft px-5 py-2.5 text-xs sm:text-sm font-semibold text-typography-navy hover:border-brand-pale transition-colors"
+            >
+              <span>Back to Home</span>
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* 2. Discovery Shortcuts (Top of page quick toggles with live counts) */}
+          <IdeaDiscoveryShortcuts
+            activeShortcut={activeShortcut}
+            onSelect={(key) => setActiveShortcut(key)}
+            counts={shortcutCounts}
+          />
 
       {/* 3. Search Bar, Filters & Sort Bar */}
       <div className="space-y-3">
@@ -483,6 +569,8 @@ export const ExplorePage: React.FC = () => {
         onClear={handleClearFilters}
         hasActiveFilters={hasActiveFilters}
       />
+        </>
+      )}
     </div>
   );
 };

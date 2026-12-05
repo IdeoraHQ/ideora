@@ -1,6 +1,6 @@
 import type { ApiRequest, AuthenticatedCaller } from './types';
 
-function getSupabaseEnv(): {
+export function getSupabaseEnv(): {
   url: string;
   anonKey: string;
   serviceRoleKey: string | null;
@@ -136,7 +136,7 @@ export async function authenticateCaller(
       method: 'POST',
       body: {},
       accessToken,
-    }).catch(() => true),
+    }).catch(() => false),
   ]);
 
   const profile = profiles?.[0];

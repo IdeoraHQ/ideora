@@ -188,5 +188,16 @@ export interface SubmitFeedbackPayload {
 export type UserSettings = Database['public']['Tables']['user_settings']['Row'];
 export type AccountDeletionRequest =
   Database['public']['Tables']['account_deletion_requests']['Row'];
+export type AccountReviewRequest =
+  Database['public']['Tables']['account_review_requests']['Row'];
+export type AdminAccountReviewRequestItem =
+  Database['public']['Functions']['admin_list_account_review_requests']['Returns'][number];
+export interface AccountRestrictionInfo {
+  accountStatus: Database['public']['Enums']['account_status'];
+  statusReason: string | null;
+  restrictedSince: string | null;
+  suspendedUntil: string | null;
+  isRestricted: boolean;
+}
 export type PlatformSetting =
   Database['public']['Tables']['platform_settings']['Row'];

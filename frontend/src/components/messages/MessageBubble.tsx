@@ -296,7 +296,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 : 'bg-surface-white text-typography-navy border border-surface-border rounded-bl-xs shadow-2xs'
             )}
           >
-            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.body}</p>
+            <p className="whitespace-pre-wrap break-words">{message.body}</p>
           </div>
         )}
       </div>

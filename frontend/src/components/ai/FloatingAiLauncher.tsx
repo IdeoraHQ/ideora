@@ -1,17 +1,28 @@
 import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 
-const HIDDEN_PATHS = ['/ai', '/admin/ai', '/auth', '/forgot-password', '/reset-password'];
+const HIDDEN_PATHS = [
+  '/ai',
+  '/admin/ai',
+  '/auth',
+  '/account-restricted',
+  '/forgot-password',
+  '/reset-password',
+];
 
 export const FloatingAiLauncher: React.FC = () => {
+  const { isRestricted } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
-  const isHidden = HIDDEN_PATHS.some(
-    (prefix) =>
-      location.pathname === prefix || location.pathname.startsWith(`${prefix}/`)
-  );
+  const isHidden =
+    isRestricted ||
+    HIDDEN_PATHS.some(
+      (prefix) =>
+        location.pathname === prefix || location.pathname.startsWith(`${prefix}/`)
+    );
 
   if (isHidden) {
     return null;

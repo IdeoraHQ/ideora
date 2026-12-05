@@ -63,8 +63,12 @@ export const AuthPage: React.FC = () => {
 
     try {
       if (mode === 'signin') {
-        const { error: signInErr } = await signIn(email, password);
+        const { error: signInErr, isRestricted } = await signIn(email, password);
         if (signInErr) throw signInErr;
+        if (isRestricted) {
+          navigate('/account-restricted', { replace: true });
+          return;
+        }
       } else {
         if (!acceptedTerms) {
           throw new Error(

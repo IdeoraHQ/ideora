@@ -462,7 +462,7 @@ export const IdeaDetailPage: React.FC = () => {
             Sign In to View Idea Workspace
           </h1>
           <p className="text-sm text-typography-slate font-normal leading-relaxed">
-            Anyone can browse ideas on Explore. Sign in or create a free builder account to view full project workspaces, open roles, and discussions.
+            Sign in or create a free builder account to browse ideas, view full project workspaces, open roles, and discussions.
           </p>
           <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
             <button
@@ -729,12 +729,12 @@ export const IdeaDetailPage: React.FC = () => {
           </div>
 
           {/* Idea Title (Outfit Light 300 responsive) */}
-          <h1 className="mt-6 text-3xl sm:text-4xl lg:text-5xl font-light text-typography-navy leading-tight tracking-tight break-all [word-break:break-all]">
+          <h1 className="mt-6 text-3xl sm:text-4xl lg:text-5xl font-light text-typography-navy leading-tight tracking-tight break-words">
             {idea.title}
           </h1>
 
           {/* Short description / Problem Statement */}
-          <p className="mt-4 text-base sm:text-lg font-normal text-typography-slate leading-relaxed break-all [word-break:break-all]">
+          <p className="mt-4 text-base sm:text-lg font-normal text-typography-slate leading-relaxed break-words">
             {idea.summary}
           </p>
 
@@ -744,7 +744,7 @@ export const IdeaDetailPage: React.FC = () => {
               {idea.tags.map((tag) => (
                 <span
                   key={tag}
-                  className="rounded-lg bg-surface-soft border border-surface-border px-3 py-1 text-xs font-medium text-typography-slate break-all"
+                  className="rounded-lg bg-surface-soft border border-surface-border px-3 py-1 text-xs font-medium text-typography-slate break-words max-w-full"
                 >
                   #{tag}
                 </span>
@@ -770,52 +770,52 @@ export const IdeaDetailPage: React.FC = () => {
               </div>
 
               {/* Full Idea Description */}
-              <div className="prose prose-sm max-w-none text-typography-charcoal whitespace-pre-line leading-relaxed text-sm sm:text-base font-normal break-all [word-break:break-all]">
+              <div className="prose prose-sm max-w-none text-typography-charcoal whitespace-pre-line leading-relaxed text-sm sm:text-base font-normal break-words">
                 {idea.description}
               </div>
 
               {/* Structured Impact Breakdown Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                 {/* Problem Being Addressed */}
-                <div className="rounded-2xl border border-surface-border bg-surface-soft p-5 space-y-2">
+                <div className="rounded-2xl border border-surface-border bg-surface-soft p-5 space-y-2 min-w-0">
                   <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-typography-navy">
                     <Target className="h-4 w-4 text-functional-error" />
                     Problem Being Addressed
                   </div>
-                  <p className="text-xs sm:text-sm text-typography-slate font-normal leading-relaxed break-all [word-break:break-all]">
+                  <p className="text-xs sm:text-sm text-typography-slate font-normal leading-relaxed break-words">
                     {idea.summary}
                   </p>
                 </div>
 
                 {/* Proposed Solution */}
-                <div className="rounded-2xl border border-surface-border bg-surface-soft p-5 space-y-2">
+                <div className="rounded-2xl border border-surface-border bg-surface-soft p-5 space-y-2 min-w-0">
                   <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-typography-navy">
                     <Lightbulb className="h-4 w-4 text-brand-royal" />
                     Proposed Solution
                   </div>
-                  <p className="text-xs sm:text-sm text-typography-slate font-normal leading-relaxed break-all [word-break:break-all]">
+                  <p className="text-xs sm:text-sm text-typography-slate font-normal leading-relaxed break-words">
                     An intuitive, dedicated software platform designed to eliminate friction in {idea.category.toLowerCase()} through collaborative execution.
                   </p>
                 </div>
 
                 {/* Target Audience */}
-                <div className="rounded-2xl border border-surface-border bg-surface-soft p-5 space-y-2">
+                <div className="rounded-2xl border border-surface-border bg-surface-soft p-5 space-y-2 min-w-0">
                   <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-typography-navy">
                     <Users className="h-4 w-4 text-brand-royal" />
                     Target Audience
                   </div>
-                  <p className="text-xs sm:text-sm text-typography-slate font-normal leading-relaxed break-all [word-break:break-all]">
+                  <p className="text-xs sm:text-sm text-typography-slate font-normal leading-relaxed break-words">
                     Early adopters, domain specialists, and end users seeking modern, reliable tooling in {idea.category}.
                   </p>
                 </div>
 
                 {/* Expected Impact */}
-                <div className="rounded-2xl border border-surface-border bg-surface-soft p-5 space-y-2">
+                <div className="rounded-2xl border border-surface-border bg-surface-soft p-5 space-y-2 min-w-0">
                   <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-typography-navy">
                     <Sparkles className="h-4 w-4 text-functional-success" />
                     Expected Impact
                   </div>
-                  <p className="text-xs sm:text-sm text-typography-slate font-normal leading-relaxed break-all [word-break:break-all]">
+                  <p className="text-xs sm:text-sm text-typography-slate font-normal leading-relaxed break-words">
                     Accelerating time-to-market, reducing development redundancy, and assembling a dedicated engineering foundation.
                   </p>
                 </div>
@@ -892,7 +892,7 @@ export const IdeaDetailPage: React.FC = () => {
                       >
                         <div className="space-y-1.5 min-w-0 flex-1 overflow-hidden">
                           <div className="flex flex-wrap items-center gap-2.5">
-                            <h3 className="text-base font-medium text-typography-navy break-all [word-break:break-all]">
+                            <h3 className="text-base font-medium text-typography-navy min-w-0 break-words">
                               {role.role_title}
                             </h3>
                             <span className="rounded-md bg-brand-ice border border-brand-pale px-2.5 py-0.5 text-[11px] font-semibold text-brand-royal uppercase">
@@ -918,7 +918,7 @@ export const IdeaDetailPage: React.FC = () => {
                             </span>
                           </div>
                           {role.description && (
-                            <p className="text-xs text-typography-slate font-normal leading-relaxed break-all [word-break:break-all]">
+                            <p className="text-xs text-typography-slate font-normal leading-relaxed break-words">
                               {role.description}
                             </p>
                           )}
@@ -1199,7 +1199,7 @@ export const IdeaDetailPage: React.FC = () => {
                           </span>
                         </div>
 
-                        <p className="text-xs text-typography-charcoal leading-relaxed bg-surface-soft p-3.5 rounded-xl border border-surface-border break-all [word-break:break-all]">
+                        <p className="text-xs text-typography-charcoal leading-relaxed bg-surface-soft p-3.5 rounded-xl border border-surface-border break-words">
                           {req.message}
                         </p>
 
@@ -1288,7 +1288,7 @@ export const IdeaDetailPage: React.FC = () => {
                           {new Date(c.created_at).toLocaleDateString()}
                         </span>
                       </div>
-                      <p className="text-xs text-typography-charcoal leading-relaxed whitespace-pre-line break-all [word-break:break-all]">
+                      <p className="text-xs text-typography-charcoal leading-relaxed whitespace-pre-line break-words">
                         {c.content}
                       </p>
                     </div>
@@ -1525,7 +1525,7 @@ export const IdeaDetailPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <p className="text-xs text-typography-slate leading-relaxed break-all [word-break:break-all] font-normal">
+                  <p className="text-xs text-typography-slate leading-relaxed break-words font-normal">
                     {idea.author.bio ||
                       'This builder hasn\'t added a bio yet. They are actively contributing and developing ideas on IDEORA.'}
                   </p>

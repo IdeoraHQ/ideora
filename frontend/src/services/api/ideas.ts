@@ -494,6 +494,27 @@ export interface PlatformStats {
  */
 export async function fetchPlatformStats(): Promise<PlatformStats> {
   try {
+    const { data, error } = await supabase.rpc('get_public_platform_stats');
+
+    if (!error) {
+      const row = (Array.isArray(data) ? data[0] : data) as
+        | {
+            total_ideas?: number | string | null;
+            total_builders?: number | string | null;
+            open_roles?: number | string | null;
+          }
+        | undefined;
+
+      if (row) {
+        return {
+          totalIdeas: Number(row.total_ideas ?? 0),
+          totalBuilders: Number(row.total_builders ?? 0),
+          openRoles: Number(row.open_roles ?? 0),
+        };
+      }
+    }
+
+    // Backwards-compatible count-only fallback if RPC has not been applied yet
     const [ideasRes, profilesRes, rolesRes] = await Promise.all([
       supabase
         .from('ideas')

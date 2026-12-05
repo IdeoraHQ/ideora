@@ -237,8 +237,8 @@ export const AdminMfaGate: React.FC<AdminMfaGateProps> = ({
                       <p className="text-[11px] font-semibold text-typography-muted uppercase tracking-wider mb-1.5">
                         Manual Setup Key
                       </p>
-                      <div className="flex items-center justify-between gap-2 rounded-xl border border-surface-border bg-surface-white px-3 py-2">
-                        <code className="text-xs font-mono text-typography-navy break-all select-all">
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-surface-border bg-surface-white px-3 py-2 min-w-0">
+                        <code className="min-w-0 text-xs font-mono text-typography-navy break-words select-all">
                           {secret}
                         </code>
                         <button

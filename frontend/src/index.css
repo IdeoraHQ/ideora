@@ -144,6 +144,10 @@ html[data-theme="dark"],
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    word-break: normal;
+    overflow-wrap: break-word;
+    hyphens: none;
+    white-space: normal;
   }
 
   body {
@@ -158,6 +162,8 @@ html[data-theme="dark"],
     -moz-osx-font-smoothing: grayscale;
     overflow-wrap: break-word;
     word-break: normal;
+    hyphens: none;
+    white-space: normal;
     transition: background-color 150ms ease, color 150ms ease;
   }
 
@@ -180,6 +186,12 @@ html[data-theme="dark"],
   }
 
   /* Hierarchy defaults */
+  h1, h2, h3, h4, h5, h6, p {
+    word-break: normal;
+    overflow-wrap: break-word;
+    hyphens: none;
+  }
+
   h1 {
     font-weight: 300;
     letter-spacing: -0.025em;

@@ -25,6 +25,7 @@ import {
   Plus,
   Camera,
   Loader2,
+  Shield,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { SeoHead } from '@/components/seo/SeoHead';
@@ -57,7 +58,12 @@ const skillOptions: { label: string; value: SkillCategory }[] = [
 export const ProfilePage: React.FC = () => {
   const { username } = useParams<{ username: string }>();
   const navigate = useNavigate();
-  const { profile: currentUser, loading: authLoading, refreshProfile } = useAuth();
+  const {
+    profile: currentUser,
+    isAuthenticated,
+    loading: authLoading,
+    refreshProfile,
+  } = useAuth();
 
   const [viewedProfile, setViewedProfile] = useState<UserProfile | null>(null);
   const [userIdeas, setUserIdeas] = useState<Idea[]>([]);
@@ -97,7 +103,13 @@ export const ProfilePage: React.FC = () => {
         ? username
         : undefined;
 
-    if (!cleanUsername && authLoading) {
+    if (authLoading) {
+      return;
+    }
+
+    if (!isAuthenticated) {
+      setViewedProfile(null);
+      setLoading(false);
       return;
     }
 
@@ -157,7 +169,7 @@ export const ProfilePage: React.FC = () => {
     }
     setUpvotedIds(upvoted);
     setLoading(false);
-  }, [username, authLoading, currentUser]);
+  }, [username, authLoading, isAuthenticated, currentUser]);
 
   useEffect(() => {
     void loadData();
@@ -351,11 +363,52 @@ export const ProfilePage: React.FC = () => {
     0
   );
 
-  if (loading) {
+  if (authLoading || loading) {
     return (
       <div className="mx-auto max-w-5xl px-4 py-24 text-center">
         <Sparkles className="mx-auto h-8 w-8 text-brand-royal animate-spin mb-3" />
         <p className="text-sm font-medium text-typography-slate">Loading builder profile...</p>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    const targetPath = username ? `/profile/${username}` : '/profile';
+    return (
+      <div className="mx-auto max-w-xl px-4 py-24 text-center">
+        <SeoHead
+          title="Sign In to View Builder Profile | Ideora"
+          description="Sign in to view builder profiles, skills, published ideas, and collaboration goals on Ideora."
+          canonicalPath={targetPath}
+          noindex
+        />
+        <div className="rounded-3xl border border-surface-border bg-surface-white p-10 shadow-2xs space-y-4">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-ice text-brand-royal">
+            <Shield className="h-7 w-7" />
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-light text-typography-navy font-heading tracking-tight">
+            Sign In to View Builder Profiles
+          </h1>
+          <p className="text-sm text-typography-slate font-normal leading-relaxed">
+            Sign in or create a free builder account to view full profiles, skills, published ideas, and collaboration availability on Ideora.
+          </p>
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => navigate('/auth', { state: { from: targetPath } })}
+              className="inline-flex items-center gap-2 rounded-xl bg-brand-royal px-5 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-brand-deep transition-all"
+            >
+              <span>Sign In or Sign Up</span>
+            </button>
+            <Link
+              to="/"
+              className="inline-flex items-center gap-2 rounded-xl border border-surface-border bg-surface-soft px-4 py-2.5 text-xs sm:text-sm font-medium text-typography-navy hover:border-brand-pale transition-colors"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Back to Home</span>
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }
@@ -521,7 +574,7 @@ export const ProfilePage: React.FC = () => {
           {/* Profile Identity Body */}
           <div className="p-6 sm:p-8 pt-0">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 pb-6 border-b border-surface-border -mt-14 sm:-mt-16">
-              <div className="flex flex-col sm:flex-row sm:items-end gap-5">
+              <div className="flex flex-col sm:flex-row sm:items-end gap-5 min-w-0 flex-1">
                 {/* Avatar with White Ring - Elevated with z-20 and zero clipping or border cuts */}
                 <div className="relative z-20 shrink-0 group">
                   {viewedProfile.avatar_url ? (
@@ -566,21 +619,21 @@ export const ProfilePage: React.FC = () => {
                 </div>
 
                 {/* Identity & Status */}
-                <div className="space-y-1 pt-3 sm:pt-0 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <h1 className="text-2xl sm:text-3xl lg:text-4xl font-light text-typography-navy tracking-tight break-all [word-break:break-all]">
+                <div className="space-y-1 pt-3 sm:pt-0 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                    <h1 className="text-2xl sm:text-3xl lg:text-4xl font-light text-typography-navy tracking-tight min-w-0 break-words">
                       {viewedProfile.full_name}
                     </h1>
 
                     {viewedProfile.role !== 'admin' && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-brand-ice border border-brand-pale px-3 py-0.5 text-xs font-semibold uppercase tracking-wider text-brand-royal capitalize">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-brand-ice border border-brand-pale px-3 py-0.5 text-xs font-semibold uppercase tracking-wider text-brand-royal capitalize shrink-0">
                         <Sparkles className="h-3 w-3" />
                         {viewedProfile.role}
                       </span>
                     )}
                   </div>
 
-                  <p className="text-sm text-typography-slate font-medium break-all">
+                  <p className="text-sm text-typography-slate font-medium break-words">
                     @{viewedProfile.username}
                   </p>
                 </div>
@@ -638,12 +691,12 @@ export const ProfilePage: React.FC = () => {
 
           {/* 3. Bio & Social Presence */}
           <div className="pt-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 space-y-4">
+            <div className="lg:col-span-2 min-w-0 space-y-4">
               <div>
                 <span className="text-xs font-semibold uppercase tracking-wider text-typography-muted">
                   About the Builder
                 </span>
-                <p className="mt-1.5 text-sm sm:text-base text-typography-charcoal font-normal leading-relaxed break-all [word-break:break-all]">
+                <p className="mt-1.5 text-sm sm:text-base text-typography-charcoal font-normal leading-relaxed break-words">
                   {viewedProfile.bio ||
                     'This builder hasn\'t added a bio yet. They are actively contributing and developing ideas on IDEORA.'}
                 </p>

@@ -34,7 +34,9 @@ export type NotificationType =
   | 'new_comment'
   | 'idea_upvoted'
   | 'new_message'
-  | 'feedback_updated';
+  | 'feedback_updated'
+  | 'account_review';
+export type AccountReviewStatus = 'pending' | 'approved' | 'rejected';
 export type ThemePreference = 'light' | 'dark' | 'system';
 
 export interface Database {
@@ -729,6 +731,26 @@ export interface Database {
         Update: never;
         Relationships: [];
       };
+      account_review_requests: {
+        Row: {
+          id: string;
+          user_id: string;
+          restriction_status: AccountStatus;
+          restriction_reason: string | null;
+          restricted_since: string | null;
+          suspended_until: string | null;
+          message: string;
+          status: AccountReviewStatus;
+          admin_notes: string | null;
+          reviewed_by: string | null;
+          reviewed_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       platform_settings: {
         Row: {
           key: string;
@@ -764,6 +786,69 @@ export interface Database {
       is_active_user: {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
+      };
+      get_public_platform_stats: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          total_ideas: number;
+          total_builders: number;
+          open_roles: number;
+        }[];
+      };
+      get_my_account_restriction: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          account_status: AccountStatus;
+          status_reason: string | null;
+          restricted_since: string | null;
+          suspended_until: string | null;
+          is_restricted: boolean;
+        }[];
+      };
+      submit_account_review_request: {
+        Args: {
+          p_message: string;
+        };
+        Returns: Database['public']['Tables']['account_review_requests']['Row'];
+      };
+      admin_list_account_review_requests: {
+        Args: {
+          p_status?: string | null;
+          p_limit?: number;
+          p_offset?: number;
+        };
+        Returns: {
+          id: string;
+          user_id: string;
+          username: string;
+          full_name: string;
+          avatar_url: string | null;
+          user_role: UserRole;
+          current_account_status: AccountStatus | null;
+          current_status_reason: string | null;
+          current_suspended_until: string | null;
+          restriction_status: AccountStatus;
+          restriction_reason: string | null;
+          restricted_since: string | null;
+          suspended_until: string | null;
+          message: string;
+          status: AccountReviewStatus;
+          admin_notes: string | null;
+          reviewed_by: string | null;
+          reviewer_username: string | null;
+          reviewed_at: string | null;
+          created_at: string;
+          updated_at: string;
+        }[];
+      };
+      admin_resolve_account_review_request: {
+        Args: {
+          p_request_id: string;
+          p_decision: 'approved' | 'rejected';
+          p_admin_notes?: string | null;
+          p_restore_account?: boolean | null;
+        };
+        Returns: Database['public']['Tables']['account_review_requests']['Row'];
       };
       admin_get_platform_stats: {
         Args: Record<PropertyKey, never>;

@@ -1,7 +1,10 @@
 import { supabase } from '@/services/supabase/client';
 import { sanitizePostgrestSearch } from '@/utils/url';
 import type {
+  AccountReviewStatus,
   AccountStatus,
+  AdminAccountReviewRequestItem,
+  AccountReviewRequest,
   AdminAuditLog,
   AdminPlatformStats,
   IdeaModerationHistoryItem,
@@ -391,16 +394,93 @@ export async function adminUpdateUserStatus(params: {
   suspendedUntil?: string | null;
 }): Promise<{ error: Error | null }> {
   try {
-    const { error } = await supabase.rpc('admin_update_user_status', {
-      p_target_user_id: params.targetUserId,
-      p_new_status: params.newStatus,
-      p_reason: params.reason?.trim() || null,
-      p_suspended_until: params.suspendedUntil || null,
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+
+    if (!session?.access_token) {
+      throw new Error('Authentication required. Please sign in again.');
+    }
+
+    const res = await fetch('/api/admin/user-status', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({
+        targetUserId: params.targetUserId,
+        newStatus: params.newStatus,
+        reason: params.reason?.trim() || null,
+        suspendedUntil: params.suspendedUntil || null,
+      }),
     });
-    if (error) throw error;
+
+    const payload = (await res.json().catch(() => null)) as
+      | { error?: string; ok?: boolean }
+      | null;
+
+    if (!res.ok) {
+      throw new Error(
+        payload?.error || `Failed to update account status (${res.status}).`
+      );
+    }
+
     return { error: null };
   } catch (err) {
     return { error: err as Error };
+  }
+}
+
+/**
+ * Fetch account ban/suspension review requests for Admin Review Queue
+ */
+export async function fetchAdminAccountReviewRequests(filters?: {
+  status?: AccountReviewStatus | 'all';
+  limit?: number;
+  offset?: number;
+}): Promise<{ data: AdminAccountReviewRequestItem[]; error: Error | null }> {
+  try {
+    const { data, error } = await supabase.rpc('admin_list_account_review_requests', {
+      p_status: filters?.status || 'all',
+      p_limit: filters?.limit ?? 50,
+      p_offset: filters?.offset ?? 0,
+    });
+
+    if (error) throw error;
+    return {
+      data: (data as AdminAccountReviewRequestItem[] | null) || [],
+      error: null,
+    };
+  } catch (err) {
+    return { data: [], error: err as Error };
+  }
+}
+
+/**
+ * Approve or reject a restricted user's review request via `admin_resolve_account_review_request` RPC
+ */
+export async function adminResolveAccountReviewRequest(params: {
+  requestId: string;
+  decision: 'approved' | 'rejected';
+  adminNotes?: string;
+  restoreAccount?: boolean;
+}): Promise<{ data: AccountReviewRequest | null; error: Error | null }> {
+  try {
+    const { data, error } = await supabase.rpc('admin_resolve_account_review_request', {
+      p_request_id: params.requestId,
+      p_decision: params.decision,
+      p_admin_notes: params.adminNotes?.trim() || null,
+      p_restore_account:
+        params.decision === 'approved'
+          ? (params.restoreAccount ?? true)
+          : false,
+    });
+
+    if (error) throw error;
+    return { data: data as AccountReviewRequest, error: null };
+  } catch (err) {
+    return { data: null, error: err as Error };
   }
 }
 

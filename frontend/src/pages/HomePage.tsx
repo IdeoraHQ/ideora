@@ -14,6 +14,7 @@ import {
   Edit3,
   Lightbulb,
   Mail,
+  Lock,
 } from 'lucide-react';
 import { IdeaCard } from '@/features/ideas/components/IdeaCard';
 import { SeoHead } from '@/components/seo/SeoHead';
@@ -29,30 +30,55 @@ import {
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, loading: authLoading } = useAuth();
 
   const [featuredIdeas, setFeaturedIdeas] = useState<Idea[]>([]);
   const [platformStats, setPlatformStats] = useState<PlatformStats | null>(null);
+  const [statsLoading, setStatsLoading] = useState(true);
   const [upvotedIds, setUpvotedIds] = useState<string[]>([]);
   const [upvotingIds, setUpvotingIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let isMounted = true;
-    const loadData = async () => {
+    const loadStats = async () => {
+      setStatsLoading(true);
+      try {
+        const stats = await fetchPlatformStats();
+        if (isMounted) setPlatformStats(stats);
+      } finally {
+        if (isMounted) setStatsLoading(false);
+      }
+    };
+    void loadStats();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    const loadIdeas = async () => {
+      if (authLoading) return;
+
+      if (!isAuthenticated) {
+        setFeaturedIdeas([]);
+        setUpvotedIds([]);
+        setLoading(false);
+        return;
+      }
+
       setLoading(true);
       try {
-        const [{ data }, upvoted, stats] = await Promise.all([
+        const [{ data }, upvoted] = await Promise.all([
           fetchPublishedIdeas({ sortBy: 'trending' }),
           fetchUserUpvotedIdeaIds(),
-          fetchPlatformStats(),
         ]);
         if (isMounted) {
           if (data) {
             setFeaturedIdeas(data);
           }
           setUpvotedIds(upvoted);
-          setPlatformStats(stats);
         }
       } catch (err) {
         console.error('Failed to load homepage data:', err);
@@ -60,11 +86,11 @@ export const HomePage: React.FC = () => {
         if (isMounted) setLoading(false);
       }
     };
-    void loadData();
+    void loadIdeas();
     return () => {
       isMounted = false;
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, authLoading]);
 
   const handleToggleUpvote = async (ideaId: string, e: React.MouseEvent) => {
     e.preventDefault();
@@ -215,7 +241,7 @@ export const HomePage: React.FC = () => {
               <div className="mt-4 grid grid-cols-3 gap-2.5">
                 <div className="rounded-xl border border-surface-border bg-surface-soft p-2.5 text-center">
                   <span className="block text-lg font-bold text-brand-royal font-heading">
-                    {loading ? '-' : platformStats?.totalIdeas ?? 0}
+                    {statsLoading ? '-' : platformStats?.totalIdeas ?? 0}
                   </span>
                   <span className="block text-[10px] font-medium text-typography-slate">
                     Total Ideas
@@ -223,7 +249,7 @@ export const HomePage: React.FC = () => {
                 </div>
                 <div className="rounded-xl border border-surface-border bg-surface-soft p-2.5 text-center">
                   <span className="block text-lg font-bold text-typography-navy font-heading">
-                    {loading ? '-' : platformStats?.totalBuilders ?? 0}
+                    {statsLoading ? '-' : platformStats?.totalBuilders ?? 0}
                   </span>
                   <span className="block text-[10px] font-medium text-typography-slate">
                     Collaborators
@@ -231,7 +257,7 @@ export const HomePage: React.FC = () => {
                 </div>
                 <div className="rounded-xl border border-surface-border bg-surface-soft p-2.5 text-center">
                   <span className="block text-lg font-bold text-functional-success font-heading">
-                    {loading ? '-' : platformStats?.openRoles ?? 0}
+                    {statsLoading ? '-' : platformStats?.openRoles ?? 0}
                   </span>
                   <span className="block text-[10px] font-medium text-typography-slate">
                     Active Roles
@@ -251,7 +277,32 @@ export const HomePage: React.FC = () => {
                   </Link>
                 </div>
 
-                {topIdea ? (
+                {!isAuthenticated ? (
+                  <Link
+                    to="/auth"
+                    className="block rounded-2xl border border-brand-pale bg-brand-ice/45 p-4 hover:border-brand-royal/40 transition-all group space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-white border border-brand-pale px-2.5 py-0.5 text-[10px] font-semibold text-brand-royal">
+                        <Lock className="h-3 w-3" />
+                        <span>Members-Only Preview</span>
+                      </span>
+                      <span className="text-[11px] font-semibold text-brand-royal">
+                        {statsLoading ? '-' : `${platformStats?.totalIdeas ?? 0} Ideas`}
+                      </span>
+                    </div>
+                    <p className="text-sm font-semibold text-typography-navy group-hover:text-brand-royal transition-colors">
+                      Sign in to unlock trending ideas
+                    </p>
+                    <p className="text-xs text-typography-slate leading-relaxed">
+                      Create a free account or sign in to browse {statsLoading ? 'all' : platformStats?.totalIdeas ?? 0} published ideas and {statsLoading ? 'open' : platformStats?.openRoles ?? 0} active roles.
+                    </p>
+                    <div className="pt-1 flex items-center justify-between text-xs font-semibold text-brand-royal">
+                      <span>Join or Sign In</span>
+                      <span className="group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+                    </div>
+                  </Link>
+                ) : topIdea ? (
                   <Link
                     to={`/ideas/${topIdea.slug}`}
                     className="block rounded-2xl border border-surface-border bg-surface-soft p-3.5 hover:border-brand-pale transition-all group"
@@ -313,7 +364,7 @@ export const HomePage: React.FC = () => {
               <Users className="h-5 w-5" />
             </div>
             <span className="block text-2xl sm:text-3xl font-bold text-brand-royal font-heading">
-              {loading ? '-' : `${platformStats?.totalBuilders ?? 0}+`}
+              {statsLoading ? '-' : `${platformStats?.totalBuilders ?? 0}+`}
             </span>
             <span className="mt-1 block text-xs font-medium text-typography-slate">
               Creators & Builders
@@ -326,7 +377,7 @@ export const HomePage: React.FC = () => {
               <Rocket className="h-5 w-5" />
             </div>
             <span className="block text-2xl sm:text-3xl font-bold text-typography-navy font-heading">
-              {loading ? '-' : `${platformStats?.openRoles ?? 0}+`}
+              {statsLoading ? '-' : `${platformStats?.openRoles ?? 0}+`}
             </span>
             <span className="mt-1 block text-xs font-medium text-typography-slate">
               Collaboration Requests
@@ -383,6 +434,39 @@ export const HomePage: React.FC = () => {
                   className="rounded-2xl border border-surface-border bg-surface-soft p-6 h-64 animate-pulse"
                 />
               ))}
+            </div>
+          ) : !isAuthenticated ? (
+            <div className="rounded-3xl border border-brand-pale bg-gradient-to-br from-brand-ice/60 via-surface-white to-surface-soft p-8 sm:p-10 text-center max-w-2xl mx-auto shadow-2xs space-y-4">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-ice border border-brand-pale text-brand-royal">
+                <Lock className="h-5 w-5" />
+              </div>
+              <div className="space-y-2">
+                <h3 className="text-xl sm:text-2xl font-light text-typography-navy font-heading tracking-tight">
+                  Sign in to explore {platformStats?.totalIdeas ?? 0} active{' '}
+                  {(platformStats?.totalIdeas ?? 0) === 1 ? 'idea' : 'ideas'}
+                </h3>
+                <p className="text-xs sm:text-sm text-typography-slate leading-relaxed max-w-xl mx-auto">
+                  {platformStats?.totalIdeas ?? 0} published{' '}
+                  {(platformStats?.totalIdeas ?? 0) === 1 ? 'idea' : 'ideas'},{' '}
+                  {platformStats?.totalBuilders ?? 0} builders, and{' '}
+                  {platformStats?.openRoles ?? 0} open collaboration roles are live inside Ideora. Sign in or create a free account to view ideas and connect with creators.
+                </p>
+              </div>
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  to="/auth"
+                  className="inline-flex items-center gap-2 rounded-xl bg-brand-royal px-6 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm hover:bg-brand-deep transition-all"
+                >
+                  <span>Sign In / Join Ideora</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  to="/about"
+                  className="inline-flex items-center gap-2 rounded-xl border border-surface-border bg-surface-white px-5 py-2.5 text-xs sm:text-sm font-semibold text-typography-navy hover:border-brand-pale transition-colors"
+                >
+                  <span>How Ideora Works</span>
+                </Link>
+              </div>
             </div>
           ) : featuredIdeas.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -506,7 +590,7 @@ export const HomePage: React.FC = () => {
           <div className="flex flex-col sm:flex-row items-center gap-6 shrink-0">
             <div className="text-center sm:text-right">
               <span className="block text-2xl sm:text-3xl font-bold font-heading">
-                {loading ? '-' : `${platformStats?.totalBuilders ?? 0}+`}
+                {statsLoading ? '-' : `${platformStats?.totalBuilders ?? 0}+`}
               </span>
               <span className="text-xs text-white/70">Active Members</span>
             </div>

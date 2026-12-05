@@ -52,9 +52,12 @@ export const AuthCallbackPage: React.FC = () => {
         if (sessionErr) throw sessionErr;
 
         if (existingSession?.user) {
-          await refreshProfile();
+          const { restriction } = await refreshProfile();
           if (mounted) {
-            navigate(nextPath, { replace: true });
+            navigate(
+              restriction?.isRestricted ? '/account-restricted' : nextPath,
+              { replace: true }
+            );
           }
           return;
         }
@@ -78,9 +81,12 @@ export const AuthCallbackPage: React.FC = () => {
             throw new Error('Could not establish an authenticated session.');
           }
 
-          await refreshProfile();
+          const { restriction } = await refreshProfile();
           if (mounted) {
-            navigate(nextPath, { replace: true });
+            navigate(
+              restriction?.isRestricted ? '/account-restricted' : nextPath,
+              { replace: true }
+            );
           }
           return;
         }

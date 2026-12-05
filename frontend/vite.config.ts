@@ -13,18 +13,24 @@ function localAiApiDevPlugin(): Plugin {
 
       server.middlewares.use(async (req, res, next) => {
         const urlStr = req.url || '';
-        if (!urlStr.startsWith('/api/ai/')) {
-          return next();
+        const parsedUrl = new URL(urlStr, 'http://localhost:5173');
+        let moduleRelativePath: string | null = null;
+
+        if (urlStr.startsWith('/api/ai/')) {
+          const routeName = parsedUrl.pathname.replace(/^\/api\/ai\//, '').replace(/\/+$/, '');
+          if (['chat', 'conversations', 'usage', 'suggest-roles'].includes(routeName)) {
+            moduleRelativePath = `../api/ai/${routeName}.ts`;
+          }
+        } else if (parsedUrl.pathname.replace(/\/+$/, '') === '/api/admin/user-status') {
+          moduleRelativePath = '../api/admin/user-status.ts';
         }
 
-        const parsedUrl = new URL(urlStr, 'http://localhost:5173');
-        const routeName = parsedUrl.pathname.replace(/^\/api\/ai\//, '').replace(/\/+$/, '');
-        if (!['chat', 'conversations', 'usage', 'suggest-roles'].includes(routeName)) {
+        if (!moduleRelativePath) {
           return next();
         }
 
         try {
-          const modulePath = path.resolve(__dirname, `../api/ai/${routeName}.ts`);
+          const modulePath = path.resolve(__dirname, moduleRelativePath);
           const mod = await server.ssrLoadModule(modulePath);
           const handler = mod.default;
 

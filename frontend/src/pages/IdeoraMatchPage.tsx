@@ -12,6 +12,7 @@ import {
   Compass,
   PlusCircle,
   UserCheck,
+  Lock,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { usePresence } from '@/context/PresenceContext';
@@ -23,6 +24,8 @@ import {
   fetchUserSentRequests,
   searchDiscoverablePeople,
   sendRoleInvitation,
+  fetchPlatformStats,
+  type PlatformStats,
 } from '@/services/api';
 import {
   assessBuilderProfileCompleteness,
@@ -61,11 +64,12 @@ function getInitials(name: string): string {
 
 export const IdeoraMatchPage: React.FC = () => {
   const navigate = useNavigate();
-  const { profile, isAuthenticated } = useAuth();
+  const { profile, isAuthenticated, loading: authLoading } = useAuth();
   const { isUserOnline } = usePresence();
 
   const [activeTab, setActiveTab] = useState<'builders' | 'projects'>('builders');
   const [loading, setLoading] = useState(true);
+  const [platformStats, setPlatformStats] = useState<PlatformStats | null>(null);
 
   const [myIdeas, setMyIdeas] = useState<Idea[]>([]);
   const [publishedIdeas, setPublishedIdeas] = useState<Idea[]>([]);
@@ -87,8 +91,19 @@ export const IdeoraMatchPage: React.FC = () => {
   const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
 
   const loadMatchData = useCallback(async () => {
+    if (authLoading) return;
     setLoading(true);
     try {
+      if (!isAuthenticated) {
+        const stats = await fetchPlatformStats();
+        setPlatformStats(stats);
+        setPublishedIdeas([]);
+        setDiscoverableBuilders([]);
+        setMyIdeas([]);
+        setSentRequests([]);
+        return;
+      }
+
       const [ideasRes, peopleRes] = await Promise.all([
         fetchPublishedIdeas(),
         searchDiscoverablePeople({ limit: 60 }),
@@ -126,7 +141,7 @@ export const IdeoraMatchPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [profile?.id]);
+  }, [authLoading, isAuthenticated, profile?.id]);
 
   useEffect(() => {
     void loadMatchData();
@@ -296,8 +311,35 @@ export const IdeoraMatchPage: React.FC = () => {
         </div>
       )}
 
-      {/* Mode Switcher */}
-      <div className="inline-flex w-full sm:w-auto rounded-2xl border border-surface-border bg-surface-white p-1.5 shadow-2xs">
+      {!authLoading && !isAuthenticated ? (
+        <div className="rounded-3xl border border-surface-border bg-surface-white p-8 sm:p-12 text-center max-w-2xl mx-auto space-y-5 shadow-2xs">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-ice border border-brand-pale text-brand-royal">
+            <Lock className="h-6 w-6" />
+          </div>
+          <div className="space-y-2">
+            <h2 className="text-2xl font-light text-typography-navy font-heading tracking-tight">
+              Sign in to match across {loading ? '...' : platformStats?.totalIdeas ?? 0} ideas &amp;{' '}
+              {loading ? '...' : platformStats?.totalBuilders ?? 0} builders
+            </h2>
+            <p className="text-sm text-typography-slate leading-relaxed max-w-lg mx-auto">
+              Create a free account or sign in to match open roles with skilled builders and see projects looking for your skills.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => navigate('/auth', { state: { from: '/match' } })}
+              className="inline-flex items-center gap-2 rounded-xl bg-brand-royal px-6 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm hover:bg-brand-deep transition-colors"
+            >
+              <span>Sign In or Create Account</span>
+              <ArrowUpRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Mode Switcher */}
+          <div className="inline-flex w-full sm:w-auto rounded-2xl border border-surface-border bg-surface-white p-1.5 shadow-2xs">
         <button
           type="button"
           onClick={() => setActiveTab('builders')}
@@ -745,6 +787,8 @@ export const IdeoraMatchPage: React.FC = () => {
             })}
           </div>
         )
+      )}
+        </>
       )}
 
       {/* Role Invitation Modal */}
