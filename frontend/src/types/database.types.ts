@@ -119,6 +119,8 @@ export interface Database {
           tags: string[];
           upvotes_count: number;
           collaborators_count: number;
+          is_protected: boolean;
+          is_community_starter: boolean;
           moderation_status: IdeaModerationStatus;
           moderation_reason: string | null;
           moderated_by: string | null;
@@ -140,6 +142,8 @@ export interface Database {
           tags?: string[];
           upvotes_count?: number;
           collaborators_count?: number;
+          is_protected?: boolean;
+          is_community_starter?: boolean;
           moderation_status?: IdeaModerationStatus;
           moderation_reason?: string | null;
           moderated_by?: string | null;
@@ -161,11 +165,34 @@ export interface Database {
           tags?: string[];
           upvotes_count?: number;
           collaborators_count?: number;
+          is_protected?: boolean;
+          is_community_starter?: boolean;
           moderation_status?: IdeaModerationStatus;
           moderation_reason?: string | null;
           moderated_by?: string | null;
           moderated_at?: string | null;
           deleted_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      idea_protected_details: {
+        Row: {
+          idea_id: string;
+          blueprint: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          idea_id: string;
+          blueprint: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          idea_id?: string;
+          blueprint?: string;
           created_at?: string;
           updated_at?: string;
         };
@@ -216,6 +243,7 @@ export interface Database {
           skills_offered: string[];
           message: string;
           status: RequestStatus;
+          conversation_id: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -230,6 +258,7 @@ export interface Database {
           skills_offered?: string[];
           message: string;
           status?: RequestStatus;
+          conversation_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -244,6 +273,7 @@ export interface Database {
           skills_offered?: string[];
           message?: string;
           status?: RequestStatus;
+          conversation_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -333,17 +363,19 @@ export interface Database {
       conversations: {
         Row: {
           id: string;
-          collaboration_request_id: string;
+          collaboration_request_id: string | null;
           idea_id: string | null;
           creator_id: string;
           requester_id: string;
+          participant_low?: string;
+          participant_high?: string;
           created_at: string;
           updated_at: string;
           last_message_at: string;
         };
         Insert: {
           id?: string;
-          collaboration_request_id: string;
+          collaboration_request_id?: string | null;
           idea_id?: string | null;
           creator_id: string;
           requester_id: string;
@@ -353,7 +385,7 @@ export interface Database {
         };
         Update: {
           id?: string;
-          collaboration_request_id?: string;
+          collaboration_request_id?: string | null;
           idea_id?: string | null;
           creator_id?: string;
           requester_id?: string;
@@ -696,6 +728,11 @@ export interface Database {
           notify_messages: boolean;
           notify_idea_activity: boolean;
           notify_platform_announcements: boolean;
+          email_collaboration_requests: boolean;
+          email_request_updates: boolean;
+          email_messages: boolean;
+          email_idea_activity: boolean;
+          email_platform_announcements: boolean;
           theme_preference: ThemePreference;
           created_at: string;
           updated_at: string;
@@ -706,6 +743,11 @@ export interface Database {
           notify_messages?: boolean;
           notify_idea_activity?: boolean;
           notify_platform_announcements?: boolean;
+          email_collaboration_requests?: boolean;
+          email_request_updates?: boolean;
+          email_messages?: boolean;
+          email_idea_activity?: boolean;
+          email_platform_announcements?: boolean;
           theme_preference?: ThemePreference;
         };
         Update: {
@@ -713,6 +755,11 @@ export interface Database {
           notify_messages?: boolean;
           notify_idea_activity?: boolean;
           notify_platform_announcements?: boolean;
+          email_collaboration_requests?: boolean;
+          email_request_updates?: boolean;
+          email_messages?: boolean;
+          email_idea_activity?: boolean;
+          email_platform_announcements?: boolean;
           theme_preference?: ThemePreference;
           updated_at?: string;
         };
@@ -906,6 +953,18 @@ export interface Database {
         };
         Returns: Database['public']['Tables']['ideas']['Row'];
       };
+      admin_set_idea_starter_flag: {
+        Args: {
+          p_idea_id: string;
+          p_is_community_starter: boolean;
+          p_reason?: string | null;
+        };
+        Returns: Database['public']['Tables']['ideas']['Row'];
+      };
+      get_public_featured_case_study: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json | null;
+      };
       admin_resolve_report: {
         Args: {
           p_report_id: string;
@@ -1026,6 +1085,61 @@ export interface Database {
       cancel_account_deletion_request: {
         Args: Record<string, never>;
         Returns: Database['public']['Tables']['account_deletion_requests']['Row'];
+      };
+      reconcile_my_expired_suspension: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+      admin_get_email_outbox_summary: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+      admin_list_email_outbox: {
+        Args: {
+          p_status?: string;
+          p_category?: string;
+          p_only_retried?: boolean;
+          p_limit?: number;
+          p_offset?: number;
+        };
+        Returns: Array<{
+          id: string;
+          recipient_user_id: string | null;
+          recipient_username: string | null;
+          recipient_email: string;
+          category: 'lifecycle' | 'activity';
+          event_type: string;
+          status: 'pending' | 'processing' | 'sent' | 'failed' | 'cancelled';
+          attempt_count: number;
+          max_attempts: number;
+          next_attempt_at: string;
+          provider_message_id: string | null;
+          last_http_status: number | null;
+          last_error: string | null;
+          sent_at: string | null;
+          created_at: string;
+          updated_at: string;
+          safe_metadata: Json;
+        }>;
+      };
+      admin_list_email_enqueue_errors: {
+        Args: {
+          p_limit?: number;
+          p_offset?: number;
+        };
+        Returns: Array<{
+          id: string;
+          source_function: string;
+          sqlstate: string;
+          error_message: string;
+          error_detail: string | null;
+          recipient_user_id: string | null;
+          notification_id: string | null;
+          event_type: string | null;
+          idempotency_key: string | null;
+          diagnostic_meta: Json;
+          created_at: string;
+        }>;
       };
       admin_update_platform_setting: {
         Args: {

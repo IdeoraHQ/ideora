@@ -5,6 +5,25 @@ const ALLOWED_AVATAR_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MB
 const MAX_COVER_BYTES = 4 * 1024 * 1024; // 4 MB
 
+function normalizeUserSettings(userId: string, row?: Partial<UserSettings> | null): UserSettings {
+  const now = new Date().toISOString();
+  return {
+    user_id: row?.user_id ?? userId,
+    notify_collaboration_requests: row?.notify_collaboration_requests ?? true,
+    notify_messages: row?.notify_messages ?? true,
+    notify_idea_activity: row?.notify_idea_activity ?? true,
+    notify_platform_announcements: row?.notify_platform_announcements ?? true,
+    email_collaboration_requests: row?.email_collaboration_requests ?? true,
+    email_request_updates: row?.email_request_updates ?? true,
+    email_messages: row?.email_messages ?? true,
+    email_idea_activity: row?.email_idea_activity ?? true,
+    email_platform_announcements: row?.email_platform_announcements ?? true,
+    theme_preference: row?.theme_preference ?? 'system',
+    created_at: row?.created_at ?? now,
+    updated_at: row?.updated_at ?? now,
+  };
+}
+
 /**
  * Fetch the authenticated user's persisted notification settings.
  * Returns sensible defaults if no row exists yet.
@@ -31,23 +50,10 @@ export async function fetchUserSettings(): Promise<{
 
     if (error) throw error;
 
-    if (!data) {
-      return {
-        data: {
-          user_id: user.id,
-          notify_collaboration_requests: true,
-          notify_messages: true,
-          notify_idea_activity: true,
-          notify_platform_announcements: true,
-          theme_preference: 'system',
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-        error: null,
-      };
-    }
-
-    return { data, error: null };
+    return {
+      data: normalizeUserSettings(user.id, data as Partial<UserSettings> | null),
+      error: null,
+    };
   } catch (err) {
     return { data: null, error: err as Error };
   }
@@ -61,6 +67,11 @@ export async function updateUserSettings(prefs: {
   notify_messages: boolean;
   notify_idea_activity: boolean;
   notify_platform_announcements: boolean;
+  email_collaboration_requests?: boolean;
+  email_request_updates?: boolean;
+  email_messages?: boolean;
+  email_idea_activity?: boolean;
+  email_platform_announcements?: boolean;
   theme_preference?: ThemePreference;
 }): Promise<{ data: UserSettings | null; error: Error | null }> {
   try {
@@ -73,21 +84,56 @@ export async function updateUserSettings(prefs: {
       throw new Error('Authentication required.');
     }
 
-    const { data, error } = await supabase
+    const basePayload = {
+      user_id: user.id,
+      notify_collaboration_requests: prefs.notify_collaboration_requests,
+      notify_messages: prefs.notify_messages,
+      notify_idea_activity: prefs.notify_idea_activity,
+      notify_platform_announcements: prefs.notify_platform_announcements,
+      ...(prefs.theme_preference ? { theme_preference: prefs.theme_preference } : {}),
+    };
+
+    const fullPayload = {
+      ...basePayload,
+      ...(prefs.email_collaboration_requests !== undefined
+        ? { email_collaboration_requests: prefs.email_collaboration_requests }
+        : {}),
+      ...(prefs.email_request_updates !== undefined
+        ? { email_request_updates: prefs.email_request_updates }
+        : {}),
+      ...(prefs.email_messages !== undefined
+        ? { email_messages: prefs.email_messages }
+        : {}),
+      ...(prefs.email_idea_activity !== undefined
+        ? { email_idea_activity: prefs.email_idea_activity }
+        : {}),
+      ...(prefs.email_platform_announcements !== undefined
+        ? { email_platform_announcements: prefs.email_platform_announcements }
+        : {}),
+    };
+
+    let { data, error } = await supabase
       .from('user_settings')
-      .upsert({
-        user_id: user.id,
-        notify_collaboration_requests: prefs.notify_collaboration_requests,
-        notify_messages: prefs.notify_messages,
-        notify_idea_activity: prefs.notify_idea_activity,
-        notify_platform_announcements: prefs.notify_platform_announcements,
-        ...(prefs.theme_preference ? { theme_preference: prefs.theme_preference } : {}),
-      })
+      .upsert(fullPayload)
       .select('*')
       .single();
 
+    // Graceful fallback if email preference columns are not yet deployed
+    if (error && /column .*email_.* does not exist|schema cache/i.test(error.message || '')) {
+      const fallback = await supabase
+        .from('user_settings')
+        .upsert(basePayload)
+        .select('*')
+        .single();
+      data = fallback.data;
+      error = fallback.error;
+    }
+
     if (error) throw error;
-    return { data, error: null };
+    return {
+      data: normalizeUserSettings(user.id, data as Partial<UserSettings> | null),
+      error: null,
+    };
   } catch (err) {
     return { data: null, error: err as Error };
   }

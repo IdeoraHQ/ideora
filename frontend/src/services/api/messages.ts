@@ -1,5 +1,98 @@
 import { supabase } from '@/services/supabase/client';
-import type { Conversation, Message } from '@/types';
+import type { Conversation, ConversationLinkedRequest, Message } from '@/types';
+
+const CONVERSATION_SELECT_MULTI = `
+  *,
+  idea:ideas(id, title, slug, summary, category, status),
+  creator:profiles!conversations_creator_id_fkey(*),
+  requester:profiles!conversations_requester_id_fkey(*),
+  collaboration_request:collaboration_requests!conversations_collaboration_request_id_fkey(
+    id,
+    status,
+    message,
+    role_id,
+    request_type,
+    purpose,
+    role:idea_roles_needed(id, role_title, category, spots_available)
+  ),
+  collaboration_requests:collaboration_requests!collaboration_requests_conversation_id_fkey(
+    id,
+    status,
+    message,
+    role_id,
+    request_type,
+    purpose,
+    idea_id,
+    created_at,
+    idea:ideas(id, title, slug, summary, category, status),
+    role:idea_roles_needed(id, role_title, category, spots_available)
+  )
+`;
+
+const CONVERSATION_SELECT_LEGACY = `
+  *,
+  idea:ideas(id, title, slug, summary, category, status),
+  creator:profiles!conversations_creator_id_fkey(*),
+  requester:profiles!conversations_requester_id_fkey(*),
+  collaboration_request:collaboration_requests(
+    id,
+    status,
+    message,
+    role_id,
+    request_type,
+    purpose,
+    role:idea_roles_needed(id, role_title, category, spots_available)
+  )
+`;
+
+export function getConversationCollaborations(
+  conv: Conversation
+): ConversationLinkedRequest[] {
+  const list = Array.isArray(conv.collaboration_requests)
+    ? [...conv.collaboration_requests]
+    : [];
+
+  if (conv.collaboration_request) {
+    const exists = list.some((r) => r.id === conv.collaboration_request?.id);
+    if (!exists) {
+      list.push({
+        id: conv.collaboration_request.id,
+        status: conv.collaboration_request.status,
+        message: conv.collaboration_request.message,
+        role_id: conv.collaboration_request.role_id,
+        request_type: conv.collaboration_request.request_type,
+        purpose: conv.collaboration_request.purpose,
+        idea_id: conv.idea_id ?? conv.idea?.id ?? null,
+        created_at: conv.created_at,
+        idea: conv.idea ?? null,
+        role: conv.collaboration_request.role ?? null,
+      });
+    }
+  }
+
+  return list.sort((a, b) => {
+    const rank = (s: string) => (s === 'accepted' ? 2 : s === 'pending' ? 1 : 0);
+    const diff = rank(b.status) - rank(a.status);
+    if (diff !== 0) return diff;
+    return Date.parse(b.created_at) - Date.parse(a.created_at);
+  });
+}
+
+export function hasActiveCollaborationInConversation(conv: Conversation): boolean {
+  const linked = getConversationCollaborations(conv);
+  if (linked.length === 0) return true;
+  return linked.some((r) => r.status === 'pending' || r.status === 'accepted');
+}
+
+function isMissingRelationshipError(err: { message?: string; code?: string } | null): boolean {
+  if (!err) return false;
+  return (
+    err.code === 'PGRST200' ||
+    /relationship|schema cache|collaboration_requests_conversation_id_fkey/i.test(
+      err.message || ''
+    )
+  );
+}
 
 /**
  * Fetch all conversations for the authenticated user, ordered by last activity.
@@ -20,25 +113,21 @@ export async function fetchUserConversations(): Promise<{
     }
 
     // Fetch conversations where user is creator or requester
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('conversations')
-      .select(`
-        *,
-        idea:ideas(id, title, slug, summary, category, status),
-        creator:profiles!conversations_creator_id_fkey(*),
-        requester:profiles!conversations_requester_id_fkey(*),
-        collaboration_request:collaboration_requests(
-          id,
-          status,
-          message,
-          role_id,
-          request_type,
-          purpose,
-          role:idea_roles_needed(id, role_title, category, spots_available)
-        )
-      `)
+      .select(CONVERSATION_SELECT_MULTI)
       .or(`creator_id.eq.${user.id},requester_id.eq.${user.id}`)
       .order('last_message_at', { ascending: false });
+
+    if (error && isMissingRelationshipError(error)) {
+      const legacyRes = await supabase
+        .from('conversations')
+        .select(CONVERSATION_SELECT_LEGACY)
+        .or(`creator_id.eq.${user.id},requester_id.eq.${user.id}`)
+        .order('last_message_at', { ascending: false });
+      data = legacyRes.data as typeof data;
+      error = legacyRes.error;
+    }
 
     if (error) throw error;
     if (!data) return { data: [], error: null };
@@ -85,6 +174,7 @@ export async function fetchUserConversations(): Promise<{
     const rawList = data as unknown as Conversation[];
     const conversations: Conversation[] = rawList.map((c) => ({
       ...c,
+      collaboration_requests: getConversationCollaborations(c),
       unread_count: unreadMap.get(c.id) || 0,
       last_message: latestMessageMap.get(c.id) || null,
     }));
@@ -112,25 +202,21 @@ export async function fetchConversationById(
       throw new Error('You must be signed in to view this conversation');
     }
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('conversations')
-      .select(`
-        *,
-        idea:ideas(id, title, slug, summary, category, status),
-        creator:profiles!conversations_creator_id_fkey(*),
-        requester:profiles!conversations_requester_id_fkey(*),
-        collaboration_request:collaboration_requests(
-          id,
-          status,
-          message,
-          role_id,
-          request_type,
-          purpose,
-          role:idea_roles_needed(id, role_title, category, spots_available)
-        )
-      `)
+      .select(CONVERSATION_SELECT_MULTI)
       .eq('id', conversationId)
       .single();
+
+    if (error && isMissingRelationshipError(error)) {
+      const legacyRes = await supabase
+        .from('conversations')
+        .select(CONVERSATION_SELECT_LEGACY)
+        .eq('id', conversationId)
+        .single();
+      data = legacyRes.data as typeof data;
+      error = legacyRes.error;
+    }
 
     if (error) throw error;
     if (!data) return { data: null, error: null };
@@ -147,6 +233,7 @@ export async function fetchConversationById(
     return {
       data: {
         ...conv,
+        collaboration_requests: getConversationCollaborations(conv),
         unread_count: unreadCount ?? 0,
       },
       error: null,

@@ -180,10 +180,11 @@ export const AboutPage: React.FC = () => {
                 You Own Your Ideas &amp; Visibility
               </p>
               <p>
-                Publishing on Ideora does not transfer ownership of your ideas. Private email
-                addresses are never shown on public profiles or People Discovery, and you can
-                toggle your People Discovery visibility or request account deletion anytime in
-                Settings.
+                Publishing on Ideora does not transfer ownership of your ideas. You can also
+                enable Protected Teaser Mode so unapproved builders see only your teaser overview
+                and open roles while your full blueprint stays locked at the database level until
+                you accept collaborators. Private email addresses stay hidden, and you control your
+                People Discovery visibility or account deletion anytime in Settings.
               </p>
             </div>
           </div>

@@ -31,6 +31,8 @@ import {
   Lightbulb,
   Share2,
   RotateCw,
+  Lock,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { SeoHead } from '@/components/seo/SeoHead';
@@ -39,6 +41,7 @@ import { sanitizeExternalUrl } from '@/utils/url';
 import { supabase } from '@/services/supabase/client';
 import {
   fetchIdeaBySlug,
+  fetchIdeaProtectedBlueprint,
   toggleIdeaUpvote,
   fetchUserUpvotedIdeaIds,
   updateIdeaStatus,
@@ -110,8 +113,14 @@ export const IdeaDetailPage: React.FC = () => {
   const [editDescription, setEditDescription] = useState('');
   const [editCategory, setEditCategory] = useState('');
   const [editCollabType, setEditCollabType] = useState<CollaborationType>('co_founder');
+  const [editIsProtected, setEditIsProtected] = useState(false);
+  const [editProtectedBlueprint, setEditProtectedBlueprint] = useState('');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+
+  // Protected Blueprint State
+  const [protectedBlueprint, setProtectedBlueprint] = useState<string | null>(null);
+  const [blueprintUnlocked, setBlueprintUnlocked] = useState(false);
 
   // Comment State
   const [commentText, setCommentText] = useState('');
@@ -138,16 +147,23 @@ export const IdeaDetailPage: React.FC = () => {
     setEditDescription(data.description);
     setEditCategory(data.category);
     setEditCollabType(data.collaboration_type);
+    setEditIsProtected(Boolean(data.is_protected));
 
-    const [upvotedIds, commentsRes, requestsRes] = await Promise.all([
+    const [upvotedIds, commentsRes, requestsRes, blueprintRes] = await Promise.all([
       fetchUserUpvotedIdeaIds(),
       fetchIdeaComments(data.id),
       fetchIdeaRequests(data.id),
+      data.is_protected
+        ? fetchIdeaProtectedBlueprint(data.id)
+        : Promise.resolve({ blueprint: null, unlocked: false, error: null }),
     ]);
 
     setIsUpvoted(upvotedIds.includes(data.id));
     if (commentsRes.data) setComments(commentsRes.data);
     if (requestsRes.data) setRequests(requestsRes.data);
+    setProtectedBlueprint(blueprintRes.blueprint);
+    setBlueprintUnlocked(blueprintRes.unlocked);
+    setEditProtectedBlueprint(blueprintRes.blueprint || '');
     setLoading(false);
   }, [slug, authLoading, isAuthenticated]);
 
@@ -345,6 +361,14 @@ export const IdeaDetailPage: React.FC = () => {
   const handleSaveEditIdea = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!idea) return;
+
+    if (editIsProtected && editProtectedBlueprint.trim().length < 20) {
+      setEditError(
+        'Protected blueprint must be at least 20 characters when Protected Teaser Mode is enabled.'
+      );
+      return;
+    }
+
     setIsSavingEdit(true);
     setEditError(null);
 
@@ -354,6 +378,8 @@ export const IdeaDetailPage: React.FC = () => {
       description: editDescription.trim(),
       category: editCategory,
       collaboration_type: editCollabType,
+      is_protected: editIsProtected,
+      protected_blueprint: editIsProtected ? editProtectedBlueprint.trim() : undefined,
     });
 
     setIsSavingEdit(false);
@@ -372,10 +398,18 @@ export const IdeaDetailPage: React.FC = () => {
             description: data.description,
             category: data.category,
             collaboration_type: data.collaboration_type,
+            is_protected: data.is_protected,
             updated_at: data.updated_at,
           }
         : null
     );
+    if (editIsProtected) {
+      setProtectedBlueprint(editProtectedBlueprint.trim());
+      setBlueprintUnlocked(true);
+    } else {
+      setProtectedBlueprint(null);
+      setBlueprintUnlocked(false);
+    }
     setShowEditModal(false);
   };
 
@@ -705,6 +739,20 @@ export const IdeaDetailPage: React.FC = () => {
                 <span className="h-1.5 w-1.5 rounded-full bg-functional-success animate-pulse" />
                 {formatStatusLabel(idea.status)}
               </span>
+
+              {idea.is_community_starter && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-ice border border-brand-pale px-3 py-0.5 text-xs font-semibold text-brand-royal">
+                  <Compass className="h-3.5 w-3.5" />
+                  <span>Open Community / Starter Initiative</span>
+                </span>
+              )}
+
+              {idea.is_protected && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-0.5 text-xs font-semibold text-amber-800">
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>Protected Teaser Mode</span>
+                </span>
+              )}
             </div>
 
             {/* Upvote & Like Action Button */}
@@ -762,17 +810,92 @@ export const IdeaDetailPage: React.FC = () => {
               <div className="pb-4 border-b border-surface-border/70 flex items-center justify-between">
                 <h2 className="text-xl sm:text-2xl font-light text-typography-navy flex items-center gap-2.5">
                   <FileText className="h-5 w-5 text-brand-royal" />
-                  About This Idea
+                  {idea.is_protected ? 'Public Concept Teaser' : 'About This Idea'}
                 </h2>
                 <span className="text-xs text-typography-muted">
-                  Comprehensive Concept Brief
+                  {idea.is_protected
+                    ? 'Public Teaser & Problem Overview'
+                    : 'Comprehensive Concept Brief'}
                 </span>
               </div>
 
-              {/* Full Idea Description */}
+              {/* Full Idea Description / Public Teaser */}
               <div className="prose prose-sm max-w-none text-typography-charcoal whitespace-pre-line leading-relaxed text-sm sm:text-base font-normal break-words">
                 {idea.description}
               </div>
+
+              {/* Protected Full Blueprint Panel */}
+              {idea.is_protected && (
+                <div
+                  className={`rounded-2xl border p-5 sm:p-6 space-y-3 ${
+                    blueprintUnlocked && protectedBlueprint
+                      ? 'border-emerald-200 bg-emerald-50/40'
+                      : 'border-brand-pale bg-brand-ice/45'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      {blueprintUnlocked && protectedBlueprint ? (
+                        <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                      ) : (
+                        <Lock className="h-4 w-4 text-brand-royal" />
+                      )}
+                      <h3 className="text-sm font-semibold text-typography-navy">
+                        Protected Full Blueprint
+                      </h3>
+                    </div>
+
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                        blueprintUnlocked && protectedBlueprint
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                          : 'border-brand-pale bg-surface-white text-brand-royal'
+                      }`}
+                    >
+                      {blueprintUnlocked && protectedBlueprint
+                        ? isCreator
+                          ? 'Creator View — Locked for Unapproved Builders'
+                          : 'Unlocked — Approved Access'
+                        : 'Locked Until Approved'}
+                    </span>
+                  </div>
+
+                  {blueprintUnlocked && protectedBlueprint ? (
+                    <p className="text-xs sm:text-sm text-typography-charcoal whitespace-pre-line leading-relaxed break-words">
+                      {protectedBlueprint}
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      <p className="text-xs sm:text-sm text-typography-slate leading-relaxed break-words">
+                        The creator enabled Protected Teaser Mode for this initiative. Full technical architecture, confidential roadmap notes, and proprietary details remain locked until your collaboration request is approved.
+                      </p>
+                      {myRequests.some((r) => r.status === 'pending') ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-xl border border-brand-pale bg-surface-white px-3.5 py-2 text-xs font-semibold text-brand-royal">
+                          <Clock className="h-3.5 w-3.5" />
+                          Application Pending — Blueprint unlocks automatically upon approval
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (idea.rolesNeeded && idea.rolesNeeded.length > 0) {
+                              document
+                                .getElementById('open-roles-section')
+                                ?.scrollIntoView({ behavior: 'smooth' });
+                            } else {
+                              openApplicationModal(null);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-brand-royal px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-brand-deep transition-colors"
+                        >
+                          <Lock className="h-3.5 w-3.5" />
+                          <span>Apply for a Role to Unlock Blueprint</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Structured Impact Breakdown Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
@@ -1788,7 +1911,9 @@ export const IdeaDetailPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-typography-navy mb-1">
-                  Full Description & Project Vision
+                  {editIsProtected
+                    ? 'Public Teaser Overview (Visible Before Approval)'
+                    : 'Full Description & Project Vision'}
                 </label>
                 <textarea
                   rows={5}
@@ -1797,6 +1922,38 @@ export const IdeaDetailPage: React.FC = () => {
                   onChange={(e) => setEditDescription(e.target.value)}
                   className="w-full rounded-xl border border-surface-border bg-surface-soft p-3 text-xs text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
                 />
+              </div>
+
+              <div className="rounded-2xl border border-surface-border bg-surface-soft/70 p-3.5 space-y-2.5">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editIsProtected}
+                    onChange={(e) => setEditIsProtected(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-surface-border text-brand-royal focus:ring-brand-royal"
+                  />
+                  <div>
+                    <span className="text-xs font-semibold text-typography-navy flex items-center gap-1.5">
+                      <Lock className="h-3.5 w-3.5 text-brand-royal" />
+                      Protected Teaser Mode
+                    </span>
+                    <span className="block text-[11px] text-typography-slate">
+                      Lock the full blueprint below so only accepted collaborators can read it.
+                    </span>
+                  </div>
+                </label>
+
+                {editIsProtected && (
+                  <textarea
+                    rows={4}
+                    required
+                    maxLength={20000}
+                    value={editProtectedBlueprint}
+                    onChange={(e) => setEditProtectedBlueprint(e.target.value)}
+                    placeholder="Confidential architecture, roadmap, and proprietary specifications (min 20 chars)..."
+                    className="w-full rounded-xl border border-brand-pale bg-surface-white p-3 text-xs text-typography-navy focus:border-brand-royal focus:outline-none"
+                  />
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

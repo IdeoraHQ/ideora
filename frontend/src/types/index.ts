@@ -33,6 +33,8 @@ export interface CreateIdeaPayload {
   collaboration_type: CollaborationType;
   status?: IdeaStatus;
   tags: string[];
+  is_protected?: boolean;
+  protected_blueprint?: string;
   roles_needed?: Array<{
     role_title: string;
     category: string;
@@ -91,6 +93,17 @@ export type NotificationItem = Database['public']['Tables']['notifications']['Ro
 };
 
 // Domain models for Direct Messaging
+export type ConversationLinkedRequest = Pick<
+  Database['public']['Tables']['collaboration_requests']['Row'],
+  'id' | 'status' | 'message' | 'role_id' | 'request_type' | 'purpose' | 'idea_id' | 'created_at'
+> & {
+  idea?: Pick<
+    Database['public']['Tables']['ideas']['Row'],
+    'id' | 'title' | 'slug' | 'summary' | 'category' | 'status'
+  > | null;
+  role?: IdeaRoleNeeded | null;
+};
+
 export type Conversation = Database['public']['Tables']['conversations']['Row'] & {
   idea?: Pick<
     Database['public']['Tables']['ideas']['Row'],
@@ -103,7 +116,8 @@ export type Conversation = Database['public']['Tables']['conversations']['Row'] 
     'id' | 'status' | 'message' | 'role_id' | 'request_type' | 'purpose'
   > & {
     role?: IdeaRoleNeeded | null;
-  };
+  } | null;
+  collaboration_requests?: ConversationLinkedRequest[];
   last_message?: Database['public']['Tables']['messages']['Row'] | null;
   unread_count?: number;
 };
@@ -201,3 +215,36 @@ export interface AccountRestrictionInfo {
 }
 export type PlatformSetting =
   Database['public']['Tables']['platform_settings']['Row'];
+
+export interface FeaturedCaseStudy {
+  enabled: boolean;
+  badge: string;
+  title: string;
+  subtitle: string;
+  problem: string;
+  outcome: string;
+  founder_name: string;
+  founder_username: string;
+  roles_filled: string[];
+  cta_label: string;
+  cta_url: string;
+}
+
+export interface AdminEmailOutboxSummary {
+  pending_count: number;
+  processing_count: number;
+  sent_count: number;
+  failed_count: number;
+  cancelled_count: number;
+  retried_count: number;
+  pending_digests_count: number;
+  enqueue_errors_count?: number;
+  last_sent_at: string | null;
+  last_enqueue_error_at?: string | null;
+}
+
+export type AdminEmailOutboxItem =
+  Database['public']['Functions']['admin_list_email_outbox']['Returns'][number];
+
+export type AdminEmailEnqueueErrorItem =
+  Database['public']['Functions']['admin_list_email_enqueue_errors']['Returns'][number];

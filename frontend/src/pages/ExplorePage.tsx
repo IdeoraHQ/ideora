@@ -197,12 +197,14 @@ export const ExplorePage: React.FC = () => {
     let recent = 0;
     let collaborators = 0;
     let adoption = 0;
+    let starter = 0;
 
     for (const idea of rawIdeas) {
       const createdMs = new Date(idea.created_at).getTime();
       if (createdMs >= threeDaysAgo) recent += 1;
       if (idea.status === 'seeking_collaborators') collaborators += 1;
       if (idea.collaboration_type === 'co_founder') adoption += 1;
+      if (idea.is_community_starter) starter += 1;
     }
 
     return {
@@ -210,6 +212,7 @@ export const ExplorePage: React.FC = () => {
       recent,
       collaborators,
       adoption,
+      starter,
     };
   }, [rawIdeas]);
 
@@ -240,6 +243,8 @@ export const ExplorePage: React.FC = () => {
         if (idea.status !== 'seeking_collaborators') return false;
       } else if (activeShortcut === 'adoption') {
         if (idea.collaboration_type !== 'co_founder') return false;
+      } else if (activeShortcut === 'starter') {
+        if (!idea.is_community_starter) return false;
       }
 
       // 3. Category Filter

@@ -10,6 +10,7 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import type { Conversation, UserProfile } from '@/types';
+import { getConversationCollaborations } from '@/services/api';
 import { cn } from '@/utils/cn';
 
 interface ConversationContextPanelProps {
@@ -35,6 +36,7 @@ export const ConversationContextPanel: React.FC<ConversationContextPanelProps> =
   const idea = conversation.idea;
   const req = conversation.collaboration_request;
   const role = req?.role;
+  const linkedCollaborations = getConversationCollaborations(conversation);
 
   const participants: Array<{
     profile?: UserProfile;
@@ -86,21 +88,74 @@ export const ConversationContextPanel: React.FC<ConversationContextPanelProps> =
 
       <div className="p-4 space-y-5 text-xs">
         {/* Collaboration Status & Role */}
-        {req && (
+        {linkedCollaborations.length > 0 && (
           <section className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-typography-muted">
-                Request Status
+                {linkedCollaborations.length > 1
+                  ? `Collaborations (${linkedCollaborations.length})`
+                  : 'Request Status'}
               </span>
-              <span
-                className={cn(
-                  'rounded-full border px-2.5 py-0.5 text-[11px] font-semibold capitalize',
-                  statusClass
-                )}
-              >
-                {req.status}
-              </span>
+              {req && (
+                <span
+                  className={cn(
+                    'rounded-full border px-2.5 py-0.5 text-[11px] font-semibold capitalize',
+                    statusClass
+                  )}
+                >
+                  {req.status}
+                </span>
+              )}
             </div>
+
+            {linkedCollaborations.length > 1 && (
+              <div className="space-y-2">
+                {linkedCollaborations.map((item) => {
+                  const itemStatusClass =
+                    REQUEST_STATUS_STYLES[item.status] ||
+                    'bg-surface-light text-typography-slate border-surface-border';
+                  const itemTitle =
+                    item.idea?.title ||
+                    item.role?.role_title ||
+                    item.purpose ||
+                    'Direct Collaboration';
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-xl border border-surface-border bg-surface-soft p-2.5 space-y-1"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        {item.idea?.slug ? (
+                          <Link
+                            to={`/ideas/${item.idea.slug}`}
+                            className="text-xs font-semibold text-typography-navy hover:text-brand-royal leading-snug break-words"
+                          >
+                            {itemTitle}
+                          </Link>
+                        ) : (
+                          <span className="text-xs font-semibold text-typography-navy leading-snug break-words">
+                            {itemTitle}
+                          </span>
+                        )}
+                        <span
+                          className={cn(
+                            'rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize shrink-0',
+                            itemStatusClass
+                          )}
+                        >
+                          {item.status}
+                        </span>
+                      </div>
+                      {item.role?.role_title && item.idea?.title && (
+                        <p className="text-[11px] text-typography-slate">
+                          Role: {item.role.role_title}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             {role && (
               <div className="rounded-xl border border-surface-border bg-surface-soft p-3 space-y-1">
@@ -116,14 +171,14 @@ export const ConversationContextPanel: React.FC<ConversationContextPanelProps> =
               </div>
             )}
 
-            {!idea && req.purpose && (
+            {!idea && req?.purpose && (
               <div className="rounded-xl border border-surface-border bg-surface-soft p-3 space-y-1">
                 <span className="text-[11px] font-semibold text-typography-slate">Purpose</span>
                 <p className="text-xs font-medium text-typography-navy">{req.purpose}</p>
               </div>
             )}
 
-            {req.message && (
+            {req?.message && (
               <div className="rounded-xl border border-surface-border bg-surface-soft p-3 space-y-1.5">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-typography-slate">
                   <FileText className="h-3.5 w-3.5 text-typography-muted shrink-0" />

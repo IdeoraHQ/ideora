@@ -1,8 +1,8 @@
 import React from 'react';
-import { Sparkles, Users, Award } from 'lucide-react';
+import { Sparkles, Users, Award, Compass } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
-export type ShortcutKey = 'all' | 'recent' | 'collaborators' | 'adoption';
+export type ShortcutKey = 'all' | 'recent' | 'collaborators' | 'adoption' | 'starter';
 
 interface IdeaDiscoveryShortcutsProps {
   activeShortcut: ShortcutKey;
@@ -12,6 +12,7 @@ interface IdeaDiscoveryShortcutsProps {
     recent?: number;
     collaborators?: number;
     adoption?: number;
+    starter?: number;
   };
   className?: string;
 }
@@ -54,10 +55,17 @@ export const IdeaDiscoveryShortcuts: React.FC<IdeaDiscoveryShortcutsProps> = ({
       description: 'Early vision needing co-owners',
       badge: counts?.adoption !== undefined ? `${counts.adoption}` : undefined,
     },
+    {
+      key: 'starter' as ShortcutKey,
+      label: 'Community Starters',
+      icon: Compass,
+      description: 'Official open-to-adopt concepts',
+      badge: counts?.starter !== undefined ? `${counts.starter}` : undefined,
+    },
   ];
 
   return (
-    <div className={cn('grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3', className)}>
+    <div className={cn('grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3', className)}>
       {shortcuts.map((sc) => {
         const Icon = sc.icon;
         const isActive = activeShortcut === sc.key;

@@ -25,6 +25,8 @@ import {
   markConversationAsRead,
   subscribeToConversationMessages,
   subscribeToUserConversationUpdates,
+  hasActiveCollaborationInConversation,
+  getConversationCollaborations,
 } from '@/services/api';
 import {
   ConversationSidebar,
@@ -362,9 +364,8 @@ export const MessagesPage: React.FC = () => {
     const trimmed = inputText.trim();
     if (!trimmed || sending) return;
 
-    const reqStatus = selectedConversation.collaboration_request?.status;
-    if (reqStatus === 'declined' || reqStatus === 'withdrawn') {
-      setSendError(`Cannot send messages because this collaboration request is ${reqStatus}.`);
+    if (!hasActiveCollaborationInConversation(selectedConversation)) {
+      setSendError('Messaging is closed because there is no active collaboration request for this pair.');
       return;
     }
 
@@ -481,8 +482,13 @@ export const MessagesPage: React.FC = () => {
   }
 
   const activeOther = selectedConversation ? getOtherParticipant(selectedConversation) : null;
+  const linkedCollabs = selectedConversation
+    ? getConversationCollaborations(selectedConversation)
+    : [];
+  const isRequestClosed = selectedConversation
+    ? !hasActiveCollaborationInConversation(selectedConversation)
+    : false;
   const reqStatus = selectedConversation?.collaboration_request?.status;
-  const isRequestClosed = reqStatus === 'declined' || reqStatus === 'withdrawn';
 
   return (
     <div className="h-[calc(100dvh-8rem)] md:h-[calc(100dvh-4rem)] flex flex-col -mx-4 -mt-6 -mb-28 sm:-mx-6 md:-mb-8 lg:-mx-8 overflow-hidden">
@@ -574,11 +580,23 @@ export const MessagesPage: React.FC = () => {
                             · {selectedConversation.collaboration_request.role.role_title}
                           </span>
                         )}
+                        {linkedCollabs.length > 1 && (
+                          <span className="rounded-md bg-brand-ice px-1.5 py-0.5 text-[10px] font-semibold text-brand-royal shrink-0">
+                            +{linkedCollabs.length - 1} more
+                          </span>
+                        )}
                       </div>
                     ) : (
-                      <p className="text-[11px] text-typography-slate truncate mt-0.5">
-                        {selectedConversation.collaboration_request?.purpose || 'Direct Collaboration'}
-                      </p>
+                      <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+                        <p className="text-[11px] text-typography-slate truncate">
+                          {selectedConversation.collaboration_request?.purpose || 'Direct Collaboration'}
+                        </p>
+                        {linkedCollabs.length > 1 && (
+                          <span className="rounded-md bg-brand-ice px-1.5 py-0.5 text-[10px] font-semibold text-brand-royal shrink-0">
+                            +{linkedCollabs.length - 1} more
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>

@@ -9,6 +9,7 @@ import {
   Sparkles,
   Compass,
   Briefcase,
+  Lock,
 } from 'lucide-react';
 import type { Idea } from '@/types';
 import { cn } from '@/utils/cn';
@@ -173,6 +174,18 @@ export const ExploreFeedCard: React.FC<ExploreFeedCardProps> = ({
             <span className={cn('h-1.5 w-1.5 rounded-full', statusMeta.dotStyle)} />
             {statusMeta.label}
           </span>
+          {idea.is_community_starter && (
+            <span className="inline-flex items-center gap-1 rounded-lg border border-brand-pale bg-brand-ice px-2.5 py-1 text-[11px] font-semibold text-brand-royal">
+              <Compass className="h-3 w-3" />
+              Official Starter
+            </span>
+          )}
+          {idea.is_protected && (
+            <span className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
+              <Lock className="h-3 w-3" />
+              Protected Blueprint
+            </span>
+          )}
         </div>
 
         <div className="flex items-center justify-between sm:justify-end gap-2.5 w-full sm:w-auto shrink-0">

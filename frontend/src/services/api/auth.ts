@@ -135,6 +135,9 @@ export async function getCurrentUserProfile(): Promise<{
       };
     }
 
+    // Best-effort DB normalization if a temporary suspension just expired offline
+    void Promise.resolve(supabase.rpc('reconcile_my_expired_suspension')).catch(() => {});
+
     const { data, error } = await supabase
       .from('profiles')
       .select('*')

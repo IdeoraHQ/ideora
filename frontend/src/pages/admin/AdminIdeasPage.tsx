@@ -10,13 +10,17 @@ import {
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
+  Lock,
+  Compass,
 } from 'lucide-react';
 import {
   fetchAdminIdeas,
   fetchIdeaModerationHistory,
   adminModerateIdea,
+  adminSetIdeaStarterFlag,
   type AdminIdeaItem,
 } from '@/services/api/admin';
+import { fetchIdeaProtectedBlueprint } from '@/services/api/ideas';
 import { CustomSelect } from '@/components/common';
 import type { IdeaModerationHistoryItem, IdeaModerationStatus } from '@/types';
 import { cn } from '@/utils/cn';
@@ -53,6 +57,8 @@ export const AdminIdeasPage: React.FC = () => {
   const [modReason, setModReason] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [togglingStarter, setTogglingStarter] = useState(false);
+  const [selectedBlueprint, setSelectedBlueprint] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [actionErr, setActionErr] = useState<string | null>(null);
 
@@ -89,6 +95,7 @@ export const AdminIdeasPage: React.FC = () => {
   useEffect(() => {
     if (!selectedIdea) {
       setHistory([]);
+      setSelectedBlueprint(null);
       return;
     }
     setNewModStatus(selectedIdea.moderation_status);
@@ -100,7 +107,44 @@ export const AdminIdeasPage: React.FC = () => {
     void fetchIdeaModerationHistory(selectedIdea.id).then(({ data }) => {
       setHistory(data);
     });
+
+    if (selectedIdea.is_protected) {
+      void fetchIdeaProtectedBlueprint(selectedIdea.id).then(({ blueprint }) => {
+        setSelectedBlueprint(blueprint);
+      });
+    } else {
+      setSelectedBlueprint(null);
+    }
   }, [selectedIdea]);
+
+  const handleToggleStarterFlag = async () => {
+    if (!selectedIdea || togglingStarter) return;
+    setTogglingStarter(true);
+    setActionErr(null);
+    setActionMsg(null);
+
+    const nextFlag = !selectedIdea.is_community_starter;
+    const { error: err } = await adminSetIdeaStarterFlag({
+      ideaId: selectedIdea.id,
+      isCommunityStarter: nextFlag,
+      reason: nextFlag
+        ? 'Promoted to Official Community Starter Initiative'
+        : 'Removed Official Starter Initiative flag',
+    });
+
+    setTogglingStarter(false);
+    if (err) {
+      setActionErr(err.message || 'Failed to update starter flag.');
+      return;
+    }
+
+    setActionMsg(
+      nextFlag
+        ? 'Marked as Official Open Community / Starter Initiative.'
+        : 'Removed Official Starter Initiative badge.'
+    );
+    await loadIdeas();
+  };
 
   const handleModerate = async () => {
     if (!selectedIdea || saving) return;
@@ -225,6 +269,20 @@ export const AdminIdeasPage: React.FC = () => {
                   <p className="mt-1.5 text-sm font-semibold text-typography-navy line-clamp-1">
                     {idea.title}
                   </p>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {idea.is_community_starter && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-brand-ice border border-brand-pale px-1.5 py-0.5 text-[10px] font-semibold text-brand-royal">
+                        <Compass className="h-2.5 w-2.5" />
+                        Starter
+                      </span>
+                    )}
+                    {idea.is_protected && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                        <Lock className="h-2.5 w-2.5" />
+                        Protected
+                      </span>
+                    )}
+                  </div>
                   <p className="mt-1 text-xs text-typography-slate line-clamp-2">
                     {idea.summary}
                   </p>
@@ -274,6 +332,20 @@ export const AdminIdeasPage: React.FC = () => {
                     {selectedIdea.upvotes_count} upvotes &bull;{' '}
                     {selectedIdea.collaborators_count} collaborators
                   </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {selectedIdea.is_community_starter && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-brand-ice border border-brand-pale px-2.5 py-0.5 text-[10px] font-semibold text-brand-royal">
+                        <Compass className="h-3 w-3" />
+                        Official Starter Initiative
+                      </span>
+                    )}
+                    {selectedIdea.is_protected && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                        <Lock className="h-3 w-3" />
+                        Protected Teaser Mode
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <Link
                   to={`/ideas/${selectedIdea.slug}`}
@@ -289,11 +361,22 @@ export const AdminIdeasPage: React.FC = () => {
                 <p className="font-semibold text-typography-navy">Summary</p>
                 <p className="leading-relaxed">{selectedIdea.summary}</p>
                 <p className="font-semibold text-typography-navy pt-2">
-                  Full Description
+                  {selectedIdea.is_protected ? 'Public Teaser Overview' : 'Full Description'}
                 </p>
                 <p className="whitespace-pre-line leading-relaxed max-h-48 overflow-y-auto rounded-xl bg-surface-soft p-3 border border-surface-border">
                   {selectedIdea.description}
                 </p>
+                {selectedIdea.is_protected && (
+                  <>
+                    <p className="font-semibold text-amber-800 pt-2 flex items-center gap-1.5">
+                      <Lock className="h-3.5 w-3.5" />
+                      <span>Protected Full Blueprint (Admin View)</span>
+                    </p>
+                    <p className="whitespace-pre-line leading-relaxed max-h-48 overflow-y-auto rounded-xl bg-amber-50/50 p-3 border border-amber-200 text-typography-navy">
+                      {selectedBlueprint || 'No confidential blueprint stored yet.'}
+                    </p>
+                  </>
+                )}
               </div>
 
               {actionErr && (
@@ -308,6 +391,35 @@ export const AdminIdeasPage: React.FC = () => {
                   <span>{actionMsg}</span>
                 </div>
               )}
+
+              <div className="rounded-xl border border-brand-pale bg-brand-ice/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <h3 className="text-xs font-bold text-typography-navy uppercase tracking-wider flex items-center gap-1.5">
+                    <Compass className="h-3.5 w-3.5 text-brand-royal" />
+                    Official Community Starter Tag
+                  </h3>
+                  <p className="text-[11px] text-typography-slate">
+                    Highlight this concept as an official open-to-adopt starter initiative on Explore.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleStarterFlag()}
+                  disabled={togglingStarter}
+                  className={cn(
+                    'rounded-xl px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-60 shrink-0',
+                    selectedIdea.is_community_starter
+                      ? 'border border-surface-border bg-surface-white text-typography-navy hover:bg-surface-soft'
+                      : 'bg-brand-royal text-white hover:bg-brand-deep'
+                  )}
+                >
+                  {togglingStarter
+                    ? 'Updating...'
+                    : selectedIdea.is_community_starter
+                      ? 'Remove Starter Badge'
+                      : 'Mark as Official Starter'}
+                </button>
+              </div>
 
               <div className="border-t border-surface-border pt-4 space-y-3">
                 <h3 className="text-xs font-bold text-typography-navy uppercase tracking-wider flex items-center gap-1.5">

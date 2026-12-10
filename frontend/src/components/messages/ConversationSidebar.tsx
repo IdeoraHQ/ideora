@@ -10,6 +10,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import type { Conversation, UserProfile } from '@/types';
+import { getConversationCollaborations } from '@/services/api';
 import { cn } from '@/utils/cn';
 
 export type ConversationFilter = 'all' | 'unread';
@@ -76,12 +77,20 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
     const ideaTitle = c.idea?.title?.toLowerCase() || '';
     const purpose = c.collaboration_request?.purpose?.toLowerCase() || '';
     const roleTitle = c.collaboration_request?.role?.role_title?.toLowerCase() || '';
+    const linked = getConversationCollaborations(c);
+    const linkedMatch = linked.some((r) => {
+      const rIdea = r.idea?.title?.toLowerCase() || '';
+      const rPurpose = r.purpose?.toLowerCase() || '';
+      const rRole = r.role?.role_title?.toLowerCase() || '';
+      return rIdea.includes(q) || rPurpose.includes(q) || rRole.includes(q);
+    });
     return (
       otherName.includes(q) ||
       otherUsername.includes(q) ||
       ideaTitle.includes(q) ||
       purpose.includes(q) ||
-      roleTitle.includes(q)
+      roleTitle.includes(q) ||
+      linkedMatch
     );
   });
 
@@ -302,11 +311,16 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
             const isLastMsgDeleted = Boolean(lastMsg?.deleted_at);
             const isLastMsgMine = Boolean(lastMsg && currentUserId && lastMsg.sender_id === currentUserId);
 
+            const linkedReqs = getConversationCollaborations(conv);
             const topicLabel =
               conv.idea?.title ||
               conv.collaboration_request?.role?.role_title ||
               conv.collaboration_request?.purpose ||
+              linkedReqs[0]?.idea?.title ||
+              linkedReqs[0]?.role?.role_title ||
+              linkedReqs[0]?.purpose ||
               'Direct Collaboration';
+            const extraCount = Math.max(0, linkedReqs.length - 1);
 
             return (
               <button
@@ -359,6 +373,11 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
                     <span className="inline-block max-w-full truncate rounded-md bg-surface-soft px-1.5 py-0.5 text-[10px] font-medium text-typography-slate border border-surface-border/70">
                       {topicLabel}
                     </span>
+                    {extraCount > 0 && (
+                      <span className="inline-block shrink-0 rounded-md bg-brand-ice px-1.5 py-0.5 text-[10px] font-semibold text-brand-royal">
+                        +{extraCount}
+                      </span>
+                    )}
                   </div>
 
                   {/* Last Message Preview & Unread Badge */}

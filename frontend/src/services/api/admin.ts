@@ -6,6 +6,9 @@ import type {
   AdminAccountReviewRequestItem,
   AccountReviewRequest,
   AdminAuditLog,
+  AdminEmailEnqueueErrorItem,
+  AdminEmailOutboxItem,
+  AdminEmailOutboxSummary,
   AdminPlatformStats,
   IdeaModerationHistoryItem,
   IdeaModerationStatus,
@@ -79,6 +82,8 @@ export interface AdminIdeaItem {
   deleted_at: string | null;
   upvotes_count: number;
   collaborators_count: number;
+  is_protected: boolean;
+  is_community_starter: boolean;
   created_at: string;
   updated_at: string;
   creator?: {
@@ -512,6 +517,8 @@ export async function fetchAdminIdeas(filters?: {
         deleted_at,
         upvotes_count,
         collaborators_count,
+        is_protected,
+        is_community_starter,
         created_at,
         updated_at,
         creator:profiles!ideas_creator_id_fkey(id, username, full_name, avatar_url)
@@ -591,6 +598,27 @@ export async function adminModerateIdea(params: {
 }
 
 /**
+ * Mark or unmark an idea as an official Open Community / Starter Initiative
+ */
+export async function adminSetIdeaStarterFlag(params: {
+  ideaId: string;
+  isCommunityStarter: boolean;
+  reason?: string;
+}): Promise<{ error: Error | null }> {
+  try {
+    const { error } = await supabase.rpc('admin_set_idea_starter_flag', {
+      p_idea_id: params.ideaId,
+      p_is_community_starter: params.isCommunityStarter,
+      p_reason: params.reason?.trim() || null,
+    });
+    if (error) throw error;
+    return { error: null };
+  } catch (err) {
+    return { error: err as Error };
+  }
+}
+
+/**
  * Fetch platform settings (admin-only via RLS)
  */
 export async function fetchAdminPlatformSettings(): Promise<{
@@ -627,5 +655,71 @@ export async function adminUpdatePlatformSetting(params: {
     return { data: data as PlatformSetting, error: null };
   } catch (err) {
     return { data: null, error: err as Error };
+  }
+}
+
+/**
+ * Fetch email delivery outbox summary metrics for admins (redacted, zero DM content)
+ */
+export async function fetchAdminEmailOutboxSummary(): Promise<{
+  data: AdminEmailOutboxSummary | null;
+  error: Error | null;
+}> {
+  try {
+    const { data, error } = await supabase.rpc('admin_get_email_outbox_summary');
+    if (error) throw error;
+    return { data: (data as unknown as AdminEmailOutboxSummary) || null, error: null };
+  } catch (err) {
+    return { data: null, error: err as Error };
+  }
+}
+
+/**
+ * Fetch paginated transactional/activity email outbox records for admin observability
+ */
+export async function fetchAdminEmailOutbox(filters?: {
+  status?: 'all' | 'pending' | 'processing' | 'sent' | 'failed' | 'cancelled';
+  category?: 'all' | 'lifecycle' | 'activity';
+  onlyRetried?: boolean;
+  limit?: number;
+  offset?: number;
+}): Promise<{ data: AdminEmailOutboxItem[]; error: Error | null }> {
+  try {
+    const { data, error } = await supabase.rpc('admin_list_email_outbox', {
+      p_status: filters?.status ?? 'all',
+      p_category: filters?.category ?? 'all',
+      p_only_retried: filters?.onlyRetried ?? false,
+      p_limit: filters?.limit ?? 30,
+      p_offset: filters?.offset ?? 0,
+    });
+    if (error) throw error;
+    return {
+      data: (data as AdminEmailOutboxItem[] | null) || [],
+      error: null,
+    };
+  } catch (err) {
+    return { data: [], error: err as Error };
+  }
+}
+
+/**
+ * Fetch recent structured email pipeline enqueue errors for admin diagnostics
+ */
+export async function fetchAdminEmailEnqueueErrors(
+  limit = 25,
+  offset = 0
+): Promise<{ data: AdminEmailEnqueueErrorItem[]; error: Error | null }> {
+  try {
+    const { data, error } = await supabase.rpc('admin_list_email_enqueue_errors', {
+      p_limit: limit,
+      p_offset: offset,
+    });
+    if (error) throw error;
+    return {
+      data: (data as AdminEmailEnqueueErrorItem[] | null) || [],
+      error: null,
+    };
+  } catch (err) {
+    return { data: [], error: err as Error };
   }
 }

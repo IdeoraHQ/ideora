@@ -4,6 +4,7 @@ import { sanitizePostgrestSearch } from '@/utils/url';
 import type {
   Database,
   CreateIdeaPayload,
+  FeaturedCaseStudy,
   IdeaStatus,
   IdeaComment,
 } from '@/types';
@@ -184,6 +185,13 @@ export async function createIdea(
       throw new Error('You must be signed in to submit an idea');
     }
 
+    const cleanBlueprint = payload.protected_blueprint?.trim() || '';
+    if (payload.is_protected && (cleanBlueprint.length < 20 || cleanBlueprint.length > 20000)) {
+      throw new Error(
+        'Protected blueprint must be between 20 and 20,000 characters when Protected Teaser Mode is enabled.'
+      );
+    }
+
     const baseSlug = payload.title
       .toLowerCase()
       .trim()
@@ -204,11 +212,34 @@ export async function createIdea(
         status: payload.status || 'seeking_collaborators',
         collaboration_type: payload.collaboration_type,
         tags: payload.tags,
+        is_protected: Boolean(payload.is_protected),
       })
       .select()
       .single();
 
     if (ideaError) throw ideaError;
+
+    // 1b. Store confidential blueprint separately inside RLS-protected table
+    if (payload.is_protected) {
+      const { error: blueprintError } = await supabase
+        .from('idea_protected_details')
+        .upsert(
+          {
+            idea_id: idea.id,
+            blueprint: cleanBlueprint,
+          },
+          { onConflict: 'idea_id' }
+        );
+
+      if (blueprintError) {
+        try {
+          await supabase.rpc('soft_delete_own_idea', { p_idea_id: idea.id });
+        } catch {
+          // Best-effort cleanup if blueprint storage failed
+        }
+        throw blueprintError;
+      }
+    }
 
     // 2. Insert roles needed if provided
     if (payload.roles_needed && payload.roles_needed.length > 0) {
@@ -267,6 +298,21 @@ export async function updateIdea(
   payload: Partial<CreateIdeaPayload>
 ): Promise<{ data: IdeaRow | null; error: Error | null }> {
   try {
+    const cleanBlueprint =
+      payload.protected_blueprint !== undefined
+        ? payload.protected_blueprint.trim()
+        : undefined;
+
+    if (
+      payload.is_protected === true &&
+      cleanBlueprint !== undefined &&
+      (cleanBlueprint.length < 20 || cleanBlueprint.length > 20000)
+    ) {
+      throw new Error(
+        'Protected blueprint must be between 20 and 20,000 characters when Protected Teaser Mode is enabled.'
+      );
+    }
+
     const updateData: IdeaUpdate = {};
     if (payload.title !== undefined) updateData.title = payload.title.trim();
     if (payload.summary !== undefined) updateData.summary = payload.summary.trim();
@@ -275,6 +321,7 @@ export async function updateIdea(
     if (payload.collaboration_type !== undefined) updateData.collaboration_type = payload.collaboration_type;
     if (payload.status !== undefined) updateData.status = payload.status;
     if (payload.tags !== undefined) updateData.tags = payload.tags;
+    if (payload.is_protected !== undefined) updateData.is_protected = payload.is_protected;
 
     const { data, error } = await supabase
       .from('ideas')
@@ -284,10 +331,103 @@ export async function updateIdea(
       .single();
 
     if (error) throw error;
+
+    if (payload.is_protected === true && cleanBlueprint !== undefined) {
+      const { error: bpErr } = await supabase
+        .from('idea_protected_details')
+        .upsert(
+          { idea_id: ideaId, blueprint: cleanBlueprint },
+          { onConflict: 'idea_id' }
+        );
+      if (bpErr) throw bpErr;
+    } else if (payload.is_protected === false) {
+      await supabase
+        .from('idea_protected_details')
+        .delete()
+        .eq('idea_id', ideaId);
+    }
+
     invalidateIdeasCache();
     return { data, error: null };
   } catch (err) {
     return { data: null, error: err as Error };
+  }
+}
+
+/**
+ * Fetch confidential blueprint for a Protected Teaser Mode idea.
+ * Returns `{ blueprint: null, unlocked: false }` when PostgreSQL RLS denies access.
+ */
+export async function fetchIdeaProtectedBlueprint(ideaId: string): Promise<{
+  blueprint: string | null;
+  unlocked: boolean;
+  error: Error | null;
+}> {
+  try {
+    const { data, error } = await supabase
+      .from('idea_protected_details')
+      .select('blueprint')
+      .eq('idea_id', ideaId)
+      .maybeSingle();
+
+    if (error) throw error;
+    const blueprint = data?.blueprint ?? null;
+    return {
+      blueprint,
+      unlocked: Boolean(blueprint),
+      error: null,
+    };
+  } catch (err) {
+    return { blueprint: null, unlocked: false, error: err as Error };
+  }
+}
+
+/**
+ * Fetch admin-curated public Featured Case Study / Build Spotlight.
+ * Returns `null` when disabled or when required title/outcome fields are blank.
+ */
+export async function fetchFeaturedCaseStudy(): Promise<FeaturedCaseStudy | null> {
+  try {
+    const { data, error } = await supabase.rpc('get_public_featured_case_study');
+    if (error || !data || typeof data !== 'object' || Array.isArray(data)) {
+      return null;
+    }
+
+    const raw = data as Record<string, unknown>;
+    const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+    const outcome = typeof raw.outcome === 'string' ? raw.outcome.trim() : '';
+    if (raw.enabled !== true || !title || !outcome) {
+      return null;
+    }
+
+    const roles = Array.isArray(raw.roles_filled)
+      ? raw.roles_filled
+          .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+          .map((item) => item.trim())
+      : [];
+
+    return {
+      enabled: true,
+      badge:
+        typeof raw.badge === 'string' && raw.badge.trim()
+          ? raw.badge.trim()
+          : 'Featured Build Spotlight',
+      title,
+      subtitle: typeof raw.subtitle === 'string' ? raw.subtitle.trim() : '',
+      problem: typeof raw.problem === 'string' ? raw.problem.trim() : '',
+      outcome,
+      founder_name: typeof raw.founder_name === 'string' ? raw.founder_name.trim() : '',
+      founder_username:
+        typeof raw.founder_username === 'string' ? raw.founder_username.trim().replace(/^@+/, '') : '',
+      roles_filled: roles,
+      cta_label:
+        typeof raw.cta_label === 'string' && raw.cta_label.trim()
+          ? raw.cta_label.trim()
+          : 'View Initiative',
+      cta_url: typeof raw.cta_url === 'string' ? raw.cta_url.trim() : '',
+    };
+  } catch {
+    return null;
   }
 }
 

@@ -11,9 +11,13 @@ import {
   Users,
   Tag,
   Sparkles,
+  Lock,
+  ShieldCheck,
+  Compass,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { createIdea, suggestIdeaRoles } from '@/services/api';
+import { adminSetIdeaStarterFlag } from '@/services/api/admin';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { CustomSelect } from '@/components/common';
 import type { CollaborationType, IdeaStatus, SkillCategory } from '@/types';
@@ -75,11 +79,14 @@ const skillCategories: { label: string; value: SkillCategory }[] = [
 
 export const CreateIdeaPage: React.FC = () => {
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, profile } = useAuth();
 
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
   const [description, setDescription] = useState('');
+  const [isProtected, setIsProtected] = useState(false);
+  const [protectedBlueprint, setProtectedBlueprint] = useState('');
+  const [markAsStarter, setMarkAsStarter] = useState(false);
   const [category, setCategory] = useState(categories[0]);
   const [collaborationType, setCollaborationType] =
     useState<CollaborationType>('co_founder');
@@ -264,6 +271,12 @@ export const CreateIdeaPage: React.FC = () => {
       setError('Please provide a detailed description of the problem and vision.');
       return;
     }
+    if (isProtected && protectedBlueprint.trim().length < 20) {
+      setError(
+        'Please provide a Protected Full Blueprint (at least 20 characters) to unlock for approved collaborators.'
+      );
+      return;
+    }
 
     const validRoles = roles.filter((r) => r.role_title.trim().length > 0);
 
@@ -277,6 +290,8 @@ export const CreateIdeaPage: React.FC = () => {
         collaboration_type: collaborationType,
         status,
         tags: tags.length > 0 ? tags : ['Startup'],
+        is_protected: isProtected,
+        protected_blueprint: isProtected ? protectedBlueprint : undefined,
         roles_needed: validRoles,
       });
 
@@ -284,7 +299,22 @@ export const CreateIdeaPage: React.FC = () => {
         throw createErr || new Error('Failed to create idea');
       }
 
-      setSuccessMessage('Idea published successfully! Opening project workspace...');
+      let starterNote = '';
+      if (profile?.role === 'admin' && markAsStarter) {
+        const { error: starterErr } = await adminSetIdeaStarterFlag({
+          ideaId: data.id,
+          isCommunityStarter: true,
+          reason: 'Marked as official starter initiative on creation',
+        });
+        if (starterErr) {
+          starterNote =
+            ' Note: Visit Admin Center > Idea Moderation (with 2FA verified) to apply the Official Starter badge.';
+        }
+      }
+
+      setSuccessMessage(
+        `Idea published successfully! Opening project workspace...${starterNote}`
+      );
       setTimeout(() => {
         navigate(`/ideas/${data.slug}`);
       }, 700);
@@ -382,19 +412,123 @@ export const CreateIdeaPage: React.FC = () => {
             />
           </div>
 
-          {/* Full Description */}
+          {/* Idea Protection Mode Selector */}
+          <div className="rounded-2xl border border-surface-border bg-surface-soft/60 p-4 sm:p-5 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-xs font-bold text-typography-navy flex items-center gap-1.5">
+                  <ShieldCheck className="h-4 w-4 text-brand-royal" />
+                  Idea Protection &amp; Visibility Mode
+                </span>
+                <p className="text-[11px] text-typography-slate mt-0.5 leading-relaxed">
+                  Choose whether everyone signed in sees your full brief, or keep sensitive architecture locked behind Protected Teaser Mode until you accept a collaborator.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setIsProtected(false)}
+                className={`rounded-xl border p-3.5 text-left transition-all ${
+                  !isProtected
+                    ? 'border-brand-royal bg-brand-ice/60 text-brand-royal shadow-sm'
+                    : 'border-surface-border bg-surface-white text-typography-slate hover:border-brand-light'
+                }`}
+              >
+                <span className="block text-xs font-bold">
+                  Standard Public Workspace
+                </span>
+                <span className="mt-1 block text-[11px] opacity-85">
+                  Full vision and details are visible to signed-in builders.
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsProtected(true)}
+                className={`rounded-xl border p-3.5 text-left transition-all ${
+                  isProtected
+                    ? 'border-brand-royal bg-brand-ice/60 text-brand-royal shadow-sm'
+                    : 'border-surface-border bg-surface-white text-typography-slate hover:border-brand-light'
+                }`}
+              >
+                <span className="flex items-center gap-1.5 text-xs font-bold">
+                  <Lock className="h-3.5 w-3.5" />
+                  Protected Teaser Mode
+                </span>
+                <span className="mt-1 block text-[11px] opacity-85">
+                  Show teaser &amp; open roles first; unlock full blueprint only for approved collaborators.
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Full Description / Public Teaser */}
           <div>
             <label className="block text-xs font-bold text-typography-navy mb-1.5">
-              Detailed Vision, Problem & Architecture *
+              {isProtected
+                ? 'Public Teaser Overview (Visible to Signed-In Builders) *'
+                : 'Detailed Vision, Problem & Architecture *'}
             </label>
             <textarea
-              rows={6}
+              rows={isProtected ? 4 : 6}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Explain the problem you're solving, any prototypes or research completed so far, and what the first milestone looks like..."
+              placeholder={
+                isProtected
+                  ? 'Share the high-level problem, market opportunity, and what builders can help shape — keep confidential implementation details in the Protected Blueprint below...'
+                  : 'Explain the problem you are solving, any prototypes or research completed so far, and what the first milestone looks like...'
+              }
               className="w-full rounded-xl border border-surface-border bg-surface-soft p-4 text-sm text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none leading-relaxed"
             />
           </div>
+
+          {/* Protected Full Blueprint (when Protected Teaser Mode enabled) */}
+          {isProtected && (
+            <div className="rounded-2xl border border-brand-pale bg-brand-ice/35 p-4 sm:p-5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-bold text-brand-deep flex items-center gap-1.5">
+                  <Lock className="h-3.5 w-3.5 text-brand-royal" />
+                  <span>Protected Full Blueprint (Approved Collaborators Only) *</span>
+                </label>
+                <span className="text-[11px] text-typography-muted">
+                  {protectedBlueprint.trim().length}/20000
+                </span>
+              </div>
+              <p className="text-[11px] text-typography-slate leading-relaxed">
+                Enforced at the database level: only you and collaborators whose requests you accept can read this section.
+              </p>
+              <textarea
+                rows={5}
+                maxLength={20000}
+                value={protectedBlueprint}
+                onChange={(e) => setProtectedBlueprint(e.target.value)}
+                placeholder="Include system architecture, proprietary workflows, monetization strategy, technical milestones, or sensitive roadmap details..."
+                className="w-full rounded-xl border border-brand-pale bg-surface-white p-4 text-sm text-typography-navy focus:border-brand-royal focus:outline-none leading-relaxed"
+              />
+            </div>
+          )}
+
+          {profile?.role === 'admin' && (
+            <label className="flex items-start gap-3 rounded-2xl border border-brand-pale bg-brand-ice/40 p-4 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={markAsStarter}
+                onChange={(e) => setMarkAsStarter(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-surface-border text-brand-royal focus:ring-brand-royal"
+              />
+              <div className="space-y-0.5">
+                <span className="text-xs font-bold text-typography-navy flex items-center gap-1.5">
+                  <Compass className="h-3.5 w-3.5 text-brand-royal" />
+                  Official Open Community / Starter Initiative
+                </span>
+                <p className="text-[11px] text-typography-slate leading-relaxed">
+                  Admin option: highlights this idea as an official open-to-adopt starter initiative in Explore under Community Starters.
+                </p>
+              </div>
+            </label>
+          )}
 
           {/* Collaboration Model */}
           <div>

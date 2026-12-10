@@ -80,11 +80,16 @@ export const SettingsPage: React.FC = () => {
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [profileErr, setProfileErr] = useState<string | null>(null);
 
-  // Notification preferences state
+  // Notification preferences state (in-app & email independently configured)
   const [notifyCollab, setNotifyCollab] = useState(true);
   const [notifyMessages, setNotifyMessages] = useState(true);
   const [notifyIdeaActivity, setNotifyIdeaActivity] = useState(true);
   const [notifyAnnouncements, setNotifyAnnouncements] = useState(true);
+  const [emailCollabRequests, setEmailCollabRequests] = useState(true);
+  const [emailRequestUpdates, setEmailRequestUpdates] = useState(true);
+  const [emailMessages, setEmailMessages] = useState(true);
+  const [emailIdeaActivity, setEmailIdeaActivity] = useState(true);
+  const [emailAnnouncements, setEmailAnnouncements] = useState(true);
   const [loadingSettings, setLoadingSettings] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsMsg, setSettingsMsg] = useState<string | null>(null);
@@ -130,6 +135,11 @@ export const SettingsPage: React.FC = () => {
       setNotifyMessages(settingsRes.data.notify_messages);
       setNotifyIdeaActivity(settingsRes.data.notify_idea_activity);
       setNotifyAnnouncements(settingsRes.data.notify_platform_announcements);
+      setEmailCollabRequests(settingsRes.data.email_collaboration_requests ?? true);
+      setEmailRequestUpdates(settingsRes.data.email_request_updates ?? true);
+      setEmailMessages(settingsRes.data.email_messages ?? true);
+      setEmailIdeaActivity(settingsRes.data.email_idea_activity ?? true);
+      setEmailAnnouncements(settingsRes.data.email_platform_announcements ?? true);
     } else if (settingsRes.error) {
       setSettingsErr(
         settingsRes.error.message || 'Could not load notification preferences.'
@@ -265,6 +275,11 @@ export const SettingsPage: React.FC = () => {
       notify_messages: notifyMessages,
       notify_idea_activity: notifyIdeaActivity,
       notify_platform_announcements: notifyAnnouncements,
+      email_collaboration_requests: emailCollabRequests,
+      email_request_updates: emailRequestUpdates,
+      email_messages: emailMessages,
+      email_idea_activity: emailIdeaActivity,
+      email_platform_announcements: emailAnnouncements,
     });
 
     setSavingSettings(false);
@@ -674,54 +689,93 @@ export const SettingsPage: React.FC = () => {
 
             {[
               {
-                label: 'Collaboration Requests',
+                label: 'Collaboration Requests & Role Invitations',
                 description:
-                  'Receive notifications when builders apply to join your idea or respond to your request.',
-                checked: notifyCollab,
-                onChange: setNotifyCollab,
+                  'When builders apply to join your idea or invite you to a project role.',
+                inAppChecked: notifyCollab,
+                onInAppChange: setNotifyCollab,
+                emailChecked: emailCollabRequests,
+                onEmailChange: setEmailCollabRequests,
+              },
+              {
+                label: 'Application & Role Decisions',
+                description:
+                  'Emails when your collaboration request is accepted, declined, or a role is filled (shares in-app toggle with collaborations).',
+                inAppChecked: notifyCollab,
+                onInAppChange: setNotifyCollab,
+                emailChecked: emailRequestUpdates,
+                onEmailChange: setEmailRequestUpdates,
               },
               {
                 label: 'Direct Messages',
                 description:
-                  'Receive notifications for new direct messages from collaborators.',
-                checked: notifyMessages,
-                onChange: setNotifyMessages,
+                  'Alerts for new direct messages. Repeated messages within 15 minutes are grouped into one unread digest without exposing message text.',
+                inAppChecked: notifyMessages,
+                onInAppChange: setNotifyMessages,
+                emailChecked: emailMessages,
+                onEmailChange: setEmailMessages,
               },
               {
-                label: 'Idea Activity',
+                label: 'Idea, Project & Feedback Activity',
                 description:
-                  'Receive notifications when someone comments on or upvotes your ideas.',
-                checked: notifyIdeaActivity,
-                onChange: setNotifyIdeaActivity,
+                  'Alerts when someone comments on or upvotes your ideas, or when an admin updates your feedback.',
+                inAppChecked: notifyIdeaActivity,
+                onInAppChange: setNotifyIdeaActivity,
+                emailChecked: emailIdeaActivity,
+                onEmailChange: setEmailIdeaActivity,
               },
               {
                 label: 'Platform Announcements',
                 description:
-                  'Receive important product updates and platform notices from IDEORA.',
-                checked: notifyAnnouncements,
-                onChange: setNotifyAnnouncements,
+                  'Important product updates and platform notices from IDEORA.',
+                inAppChecked: notifyAnnouncements,
+                onInAppChange: setNotifyAnnouncements,
+                emailChecked: emailAnnouncements,
+                onEmailChange: setEmailAnnouncements,
               },
             ].map((pref) => (
-              <label
+              <div
                 key={pref.label}
-                className="flex items-start justify-between gap-4 rounded-xl border border-surface-border bg-surface-soft/60 p-4 cursor-pointer"
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-surface-border bg-surface-soft/60 p-4"
               >
-                <div>
-                  <span className="block text-sm font-semibold text-typography-navy">
+                <div className="flex-1 min-w-0">
+                  <span className="block text-sm font-semibold text-typography-navy break-words">
                     {pref.label}
                   </span>
-                  <span className="mt-0.5 block text-xs text-typography-slate">
+                  <span className="mt-0.5 block text-xs text-typography-slate leading-relaxed break-words">
                     {pref.description}
                   </span>
                 </div>
-                <input
-                  type="checkbox"
-                  checked={pref.checked}
-                  onChange={(e) => pref.onChange(e.target.checked)}
-                  className="mt-1 h-4 w-4 rounded border-surface-border text-brand-royal focus:ring-brand-royal"
-                />
-              </label>
+                <div className="flex items-center gap-4 shrink-0">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-typography-navy cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={pref.inAppChecked}
+                      onChange={(e) => pref.onInAppChange(e.target.checked)}
+                      className="h-4 w-4 rounded border-surface-border text-brand-royal focus:ring-brand-royal"
+                    />
+                    <span>In-App</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-typography-navy cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={pref.emailChecked}
+                      onChange={(e) => pref.onEmailChange(e.target.checked)}
+                      className="h-4 w-4 rounded border-surface-border text-brand-royal focus:ring-brand-royal"
+                    />
+                    <span>Email</span>
+                  </label>
+                </div>
+              </div>
             ))}
+
+            <div className="rounded-xl border border-brand-pale bg-brand-ice/60 p-3.5 text-xs text-typography-navy flex items-start gap-2.5">
+              <ShieldCheck className="h-4 w-4 text-brand-royal shrink-0 mt-0.5" />
+              <p className="leading-relaxed break-words">
+                <strong className="font-semibold">Mandatory Security &amp; Account Emails:</strong>{' '}
+                Welcome confirmations, account restriction notices, suspension expirations, and account review decisions are always sent regardless of your activity notification settings.
+              </p>
+            </div>
 
             <div className="flex justify-end pt-2">
               <button

@@ -8,31 +8,51 @@ import {
   TrendingUp,
   Zap,
   Globe,
-  Gem,
   Users,
   Play,
   Edit3,
   Lightbulb,
   Mail,
   Lock,
+  Award,
+  CheckCircle2,
 } from 'lucide-react';
 import { IdeaCard } from '@/features/ideas/components/IdeaCard';
 import { SeoHead } from '@/components/seo/SeoHead';
-import type { Idea } from '@/types';
+import { sanitizeExternalUrl } from '@/utils/url';
+import type { FeaturedCaseStudy, Idea } from '@/types';
 import { useAuth } from '@/context/AuthContext';
 import {
   fetchPublishedIdeas,
   toggleIdeaUpvote,
   fetchUserUpvotedIdeaIds,
   fetchPlatformStats,
+  fetchFeaturedCaseStudy,
   type PlatformStats,
 } from '@/services/api';
+
+function resolveSafeSpotlightHref(rawUrl: string): {
+  type: 'internal' | 'external';
+  href: string;
+} | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\')) {
+    return { type: 'internal', href: trimmed };
+  }
+  const external = sanitizeExternalUrl(trimmed);
+  if (external) {
+    return { type: 'external', href: external };
+  }
+  return null;
+}
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const { isAuthenticated, loading: authLoading } = useAuth();
 
   const [featuredIdeas, setFeaturedIdeas] = useState<Idea[]>([]);
+  const [featuredCaseStudy, setFeaturedCaseStudy] = useState<FeaturedCaseStudy | null>(null);
   const [platformStats, setPlatformStats] = useState<PlatformStats | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
   const [upvotedIds, setUpvotedIds] = useState<string[]>([]);
@@ -44,8 +64,14 @@ export const HomePage: React.FC = () => {
     const loadStats = async () => {
       setStatsLoading(true);
       try {
-        const stats = await fetchPlatformStats();
-        if (isMounted) setPlatformStats(stats);
+        const [stats, spotlight] = await Promise.all([
+          fetchPlatformStats(),
+          fetchFeaturedCaseStudy(),
+        ]);
+        if (isMounted) {
+          setPlatformStats(stats);
+          setFeaturedCaseStudy(spotlight);
+        }
       } finally {
         if (isMounted) setStatsLoading(false);
       }
@@ -342,19 +368,19 @@ export const HomePage: React.FC = () => {
         </div>
 
         {/* ========================================================================= */}
-        {/* 2. PLATFORM VALUE METRICS BAR (Diamond, Users, Rocket, Globe) */}
+        {/* 2. PLATFORM VALUE METRICS BAR (Published Ideas, Builders, Open Roles, Global) */}
         {/* ========================================================================= */}
         <div className="mt-16 grid grid-cols-2 md:grid-cols-4 gap-4 max-w-5xl mx-auto">
-          {/* Card 1: 100% Real Ideas */}
+          {/* Card 1: Live Published Ideas */}
           <div className="rounded-2xl border border-surface-border bg-surface-white p-5 text-center shadow-2xs flex flex-col items-center justify-center">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-ice text-brand-royal mb-2">
-              <Gem className="h-5 w-5" />
+              <Lightbulb className="h-5 w-5" />
             </div>
             <span className="block text-2xl sm:text-3xl font-bold text-typography-navy font-heading">
-              100%
+              {statsLoading ? '-' : platformStats?.totalIdeas ?? 0}
             </span>
             <span className="mt-1 block text-xs font-medium text-typography-slate">
-              Real Ideas
+              Published Ideas
             </span>
           </div>
 
@@ -371,7 +397,7 @@ export const HomePage: React.FC = () => {
             </span>
           </div>
 
-          {/* Card 3: Open Team Roles / Collaboration */}
+          {/* Card 3: Open Team Roles */}
           <div className="rounded-2xl border border-surface-border bg-surface-white p-5 text-center shadow-2xs flex flex-col items-center justify-center">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-ice text-brand-royal mb-2">
               <Rocket className="h-5 w-5" />
@@ -380,7 +406,7 @@ export const HomePage: React.FC = () => {
               {statsLoading ? '-' : `${platformStats?.openRoles ?? 0}+`}
             </span>
             <span className="mt-1 block text-xs font-medium text-typography-slate">
-              Collaboration Requests
+              Open Team Roles
             </span>
           </div>
 
@@ -499,6 +525,118 @@ export const HomePage: React.FC = () => {
           )}
         </div>
       </section>
+
+      {/* ========================================================================= */}
+      {/* 3B. ADMIN-CURATED FEATURED CASE STUDY / PROOF IN ACTION (Hidden until set) */}
+      {/* ========================================================================= */}
+      {featuredCaseStudy && (() => {
+        const safeCta = resolveSafeSpotlightHref(featuredCaseStudy.cta_url);
+        return (
+          <section className="py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+            <div className="rounded-3xl border border-brand-pale bg-surface-white p-6 sm:p-8 lg:p-10 shadow-sm space-y-6">
+              <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 border-b border-surface-border/70 pb-6">
+                <div className="space-y-2 max-w-3xl">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-ice border border-brand-pale px-3 py-1 text-xs font-semibold text-brand-royal">
+                    <Award className="h-3.5 w-3.5" />
+                    <span>{featuredCaseStudy.badge}</span>
+                  </span>
+                  <h2 className="text-2xl sm:text-3xl font-light text-typography-navy font-heading tracking-tight break-words">
+                    {featuredCaseStudy.title}
+                  </h2>
+                  {featuredCaseStudy.subtitle && (
+                    <p className="text-sm text-typography-slate leading-relaxed break-words">
+                      {featuredCaseStudy.subtitle}
+                    </p>
+                  )}
+                </div>
+
+                {safeCta && (
+                  safeCta.type === 'internal' ? (
+                    <Link
+                      to={safeCta.href}
+                      className="inline-flex items-center gap-2 rounded-xl bg-brand-royal px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-xs hover:bg-brand-deep transition-colors shrink-0 self-start"
+                    >
+                      <span>{featuredCaseStudy.cta_label}</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  ) : (
+                    <a
+                      href={safeCta.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-xl bg-brand-royal px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-xs hover:bg-brand-deep transition-colors shrink-0 self-start"
+                    >
+                      <span>{featuredCaseStudy.cta_label}</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </a>
+                  )
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {featuredCaseStudy.problem && (
+                  <div className="rounded-2xl border border-surface-border bg-surface-soft p-5 space-y-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-typography-muted block">
+                      Where It Started
+                    </span>
+                    <p className="text-sm text-typography-navy leading-relaxed break-words">
+                      {featuredCaseStudy.problem}
+                    </p>
+                  </div>
+                )}
+
+                <div
+                  className={`rounded-2xl border border-brand-pale bg-brand-ice/45 p-5 space-y-2 ${
+                    featuredCaseStudy.problem ? '' : 'md:col-span-2'
+                  }`}
+                >
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-deep flex items-center gap-1.5">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-brand-royal" />
+                    <span>What Collaborators Built</span>
+                  </span>
+                  <p className="text-sm text-typography-navy leading-relaxed break-words">
+                    {featuredCaseStudy.outcome}
+                  </p>
+                </div>
+              </div>
+
+              {(featuredCaseStudy.roles_filled.length > 0 ||
+                featuredCaseStudy.founder_name ||
+                featuredCaseStudy.founder_username) && (
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-typography-slate">
+                  {featuredCaseStudy.roles_filled.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-typography-navy mr-1">
+                        Team Assembled:
+                      </span>
+                      {featuredCaseStudy.roles_filled.map((role) => (
+                        <span
+                          key={role}
+                          className="rounded-lg border border-surface-border bg-surface-soft px-2.5 py-0.5 text-[11px] font-medium text-typography-navy"
+                        >
+                          {role}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {(featuredCaseStudy.founder_name || featuredCaseStudy.founder_username) && (
+                    <span className="text-xs text-typography-muted">
+                      Led by{' '}
+                      <strong className="text-typography-navy">
+                        {featuredCaseStudy.founder_name || `@${featuredCaseStudy.founder_username}`}
+                      </strong>
+                      {featuredCaseStudy.founder_name && featuredCaseStudy.founder_username
+                        ? ` (@${featuredCaseStudy.founder_username})`
+                        : ''}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* 4. HOW IT WORKS (3 Simple Steps) */}
@@ -633,7 +771,7 @@ export const HomePage: React.FC = () => {
                 Why publish an unfinished idea?
               </h3>
               <p className="text-xs sm:text-sm text-typography-slate leading-relaxed">
-                Great projects stall when one person lacks every skill needed to ship. Publishing lets you specify open roles, gather early feedback, and retain full ownership of your concept.
+                Great projects stall when one person lacks every skill needed to ship. Share a public teaser and open roles while keeping your full technical blueprint locked in Protected Teaser Mode until you approve collaborators.
               </p>
               <Link
                 to="/ideas/new"
