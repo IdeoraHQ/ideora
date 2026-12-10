@@ -9,3 +9,4 @@ export * from './admin';
 export * from './feedback';
 export * from './settings';
 export * from './ai';
+export * from './moderation';

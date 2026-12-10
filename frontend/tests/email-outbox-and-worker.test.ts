@@ -1286,4 +1286,100 @@ describe('Centralized Resend Email System, Preferences & Cooldown Digests', () =
     assert.equal(workerSummary.failed, 0);
     assert.equal(outbox.every((o) => o.status === 'sent' && Boolean(o.provider_message_id)), true);
   });
+
+  it('renders moderation, warning, and appeal templates safely without preference suppression or content leaks', () => {
+    const moderationEvents = [
+      {
+        event_type: 'idea_approved',
+        payload: {
+          recipient_name: 'Builder <One>',
+          idea_title: 'Solar Microgrid <script>alert(1)</script>',
+          reason: 'Verified & approved.',
+          action_path: '/ideas/solar-microgrid',
+        },
+      },
+      {
+        event_type: 'idea_pending_review',
+        payload: {
+          recipient_name: 'Builder',
+          idea_title: 'Premod Idea',
+          reason: 'Queued under pre-moderation policy.',
+          action_path: '/ideas/premod-idea',
+        },
+      },
+      {
+        event_type: 'idea_rejected',
+        payload: {
+          recipient_name: 'Builder',
+          idea_title: 'Spam Pitch',
+          reason: 'Repeated affiliate links detected.',
+          action_path: '/notifications',
+        },
+      },
+      {
+        event_type: 'idea_removed',
+        payload: {
+          recipient_name: 'Builder',
+          idea_title: 'Removed Post',
+          reason: 'Policy violation confirmed by admin.',
+          action_path: '/notifications',
+        },
+      },
+      {
+        event_type: 'account_warning',
+        payload: {
+          recipient_name: 'Builder',
+          category: 'spam',
+          target_type: 'comment',
+          reason: 'Unsolicited promo link flagged.',
+          appeal_path: '/notifications',
+        },
+      },
+      {
+        event_type: 'moderation_appeal_submitted_admin',
+        payload: {
+          full_name: 'Admin',
+          requester_username: 'builder1',
+          requester_name: 'Builder One',
+          target_type: 'idea',
+          admin_reports_path: '/admin/reports?tab=appeals',
+        },
+      },
+      {
+        event_type: 'moderation_appeal_decided',
+        payload: {
+          recipient_name: 'Builder',
+          decision: 'approved',
+          target_type: 'warning',
+          admin_notes: 'False positive cleared.',
+          action_path: '/notifications',
+        },
+      },
+    ];
+
+    for (const ev of moderationEvents) {
+      const rendered = workerApi.renderOutboxEmail(
+        {
+          id: `id-${ev.event_type}`,
+          idempotency_key: `key-${ev.event_type}`,
+          provider_idempotency_key: `ideora-${ev.event_type}`,
+          recipient_user_id: 'u-1',
+          recipient_email: 'test@example.com',
+          category: 'lifecycle',
+          event_type: ev.event_type,
+          template_payload: ev.payload,
+          attempt_count: 1,
+          max_attempts: 5,
+          lock_token: 'tok-1',
+          created_at: new Date().toISOString(),
+        },
+        'https://ideorahq.top'
+      );
+
+      assert.ok(rendered.subject.length > 5);
+      assert.ok(rendered.html.includes('IDEORA'));
+      assert.ok(!rendered.html.includes('<script>'));
+      assert.ok(rendered.text.length > 20);
+    }
+  });
 });

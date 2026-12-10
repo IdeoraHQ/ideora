@@ -9,6 +9,13 @@ export type EmailEventType =
   | 'account_suspension_expired'
   | 'account_review_submitted_admin'
   | 'account_review_decided'
+  | 'idea_approved'
+  | 'idea_rejected'
+  | 'idea_removed'
+  | 'idea_pending_review'
+  | 'account_warning'
+  | 'moderation_appeal_submitted_admin'
+  | 'moderation_appeal_decided'
   | 'collaboration_request'
   | 'role_invited'
   | 'request_accepted'
@@ -489,6 +496,208 @@ export function renderOutboxEmail(
         ctaLabel: 'View Review Status',
         ctaUrl: buildAppUrl(appBaseUrl, asString(payload.review_path, '/account-restricted')),
         footerNote: 'This is a mandatory account security update regarding your review request.',
+      });
+    }
+
+    case 'idea_approved': {
+      const targetTitle = ideaTitle || 'Your Ideora idea';
+      const reason = asString(payload.reason);
+      const subject = `Approved: "${targetTitle}" is now live on Ideora`;
+      const details: Array<{ label: string; value: string }> = [
+        { label: 'Idea', value: targetTitle },
+        { label: 'Moderation Status', value: 'Approved' },
+      ];
+      if (reason) {
+        details.push({ label: 'Moderator Notes', value: reason });
+      }
+      return renderBrandedLayout(subject, appBaseUrl, {
+        badgeLabel: 'Idea Approved',
+        badgeTone: 'success',
+        heading: 'Your Idea Is Approved',
+        greeting: `Hi ${recipientName},`,
+        paragraphs: [
+          asString(
+            payload.summary_line,
+            `Great news — "${targetTitle}" passed moderation review and is now visible to builders across Ideora.`
+          ),
+        ],
+        details,
+        ctaLabel: 'View Your Idea',
+        ctaUrl: buildAppUrl(appBaseUrl, asString(payload.action_path, '/notifications')),
+        footerNote: 'This is a mandatory moderation outcome notification from Ideora.',
+      });
+    }
+
+    case 'idea_pending_review': {
+      const targetTitle = ideaTitle || 'Your Ideora idea';
+      const reason = asString(payload.reason);
+      const subject = `Under Review: "${targetTitle}" is queued for moderation`;
+      const details: Array<{ label: string; value: string }> = [
+        { label: 'Idea', value: targetTitle },
+        { label: 'Moderation Status', value: 'Pending Review' },
+      ];
+      if (reason) {
+        details.push({ label: 'Review Context', value: reason });
+      }
+      return renderBrandedLayout(subject, appBaseUrl, {
+        badgeLabel: 'Pending Review',
+        badgeTone: 'warning',
+        heading: 'Idea Queued for Moderation Review',
+        greeting: `Hi ${recipientName},`,
+        paragraphs: [
+          asString(
+            payload.summary_line,
+            `"${targetTitle}" has been placed in our moderation review queue before appearing in public discovery.`
+          ),
+          'You will receive another confirmation email as soon as an Ideora moderator completes the review.',
+        ],
+        details,
+        ctaLabel: 'Check Idea Status',
+        ctaUrl: buildAppUrl(appBaseUrl, asString(payload.action_path, '/notifications')),
+        footerNote: 'This is a mandatory moderation status notice from Ideora.',
+      });
+    }
+
+    case 'idea_rejected': {
+      const targetTitle = ideaTitle || 'Your Ideora idea';
+      const reason = asString(payload.reason);
+      const subject = `Moderation Update: "${targetTitle}" was not approved`;
+      const details: Array<{ label: string; value: string }> = [
+        { label: 'Idea', value: targetTitle },
+        { label: 'Moderation Status', value: 'Rejected' },
+      ];
+      if (reason) {
+        details.push({ label: 'Reason', value: reason });
+      }
+      return renderBrandedLayout(subject, appBaseUrl, {
+        badgeLabel: 'Idea Rejected',
+        badgeTone: 'danger',
+        heading: 'Idea Not Approved for Public Listing',
+        greeting: `Hi ${recipientName},`,
+        paragraphs: [
+          asString(
+            payload.summary_line,
+            `"${targetTitle}" was reviewed by Ideora moderation and was not approved for public discovery.`
+          ),
+          'You can view details in your Notifications Center and submit a moderation appeal if you believe this decision needs another look.',
+        ],
+        details,
+        ctaLabel: 'View Details or Appeal',
+        ctaUrl: buildAppUrl(appBaseUrl, asString(payload.action_path, '/notifications')),
+        footerNote: 'This is a mandatory moderation decision notice from Ideora.',
+      });
+    }
+
+    case 'idea_removed': {
+      const targetTitle = ideaTitle || 'Your Ideora idea';
+      const reason = asString(payload.reason);
+      const subject = `Notice: "${targetTitle}" was removed from Ideora`;
+      const details: Array<{ label: string; value: string }> = [
+        { label: 'Idea', value: targetTitle },
+        { label: 'Moderation Status', value: 'Removed' },
+      ];
+      if (reason) {
+        details.push({ label: 'Reason', value: reason });
+      }
+      return renderBrandedLayout(subject, appBaseUrl, {
+        badgeLabel: 'Content Removed',
+        badgeTone: 'danger',
+        heading: 'Idea Removed by Moderation',
+        greeting: `Hi ${recipientName},`,
+        paragraphs: [
+          asString(
+            payload.summary_line,
+            `"${targetTitle}" has been removed from Ideora following a moderation review.`
+          ),
+          'If you believe this removal was made in error, review the decision in Notifications and submit an appeal.',
+        ],
+        details,
+        ctaLabel: 'Open Notifications',
+        ctaUrl: buildAppUrl(appBaseUrl, asString(payload.action_path, '/notifications')),
+        footerNote: 'This is a mandatory moderation enforcement notice from Ideora.',
+      });
+    }
+
+    case 'account_warning': {
+      const category = asString(payload.category, 'community guidelines');
+      const targetType = asString(payload.target_type, 'submission');
+      const reason = asString(payload.reason);
+      const subject = 'Important: Ideora community safety warning on your account';
+      const details: Array<{ label: string; value: string }> = [
+        { label: 'Target Surface', value: targetType },
+        { label: 'Category', value: category.replace(/_/g, ' ') },
+      ];
+      if (reason) {
+        details.push({ label: 'Details', value: reason });
+      }
+      return renderBrandedLayout(subject, appBaseUrl, {
+        badgeLabel: 'Safety Warning',
+        badgeTone: 'warning',
+        heading: 'Community Safety Warning Issued',
+        greeting: `Hi ${recipientName},`,
+        paragraphs: [
+          asString(
+            payload.summary_line,
+            `A recent ${targetType} on your Ideora account triggered a moderation safety warning. Repeated violations may lead to a temporary suspension.`
+          ),
+          'You can review this warning inside your Notifications Center or submit an appeal for a human moderator to review.',
+        ],
+        details,
+        ctaLabel: 'Review or Appeal Warning',
+        ctaUrl: buildAppUrl(appBaseUrl, asString(payload.appeal_path, '/notifications')),
+        footerNote: 'This is a mandatory account safety notice from Ideora.',
+      });
+    }
+
+    case 'moderation_appeal_submitted_admin': {
+      const reqHandle = asString(payload.requester_username, 'user');
+      const reqName = asString(payload.requester_name, `@${reqHandle}`);
+      const targetType = asString(payload.target_type, 'content');
+      const subject = `[Admin] Moderation appeal from @${reqHandle} (${targetType})`;
+      return renderBrandedLayout(subject, appBaseUrl, {
+        badgeLabel: 'Moderation Appeal',
+        badgeTone: 'warning',
+        heading: 'New Content Moderation Appeal',
+        greeting: `Hi ${recipientName},`,
+        paragraphs: [
+          `${reqName} (@${reqHandle}) submitted a moderation appeal regarding a ${targetType} decision.`,
+          'Open the Admin Reports & Appeals Console to inspect the moderation log and approve or decline the appeal.',
+        ],
+        ctaLabel: 'Open Moderation Appeals',
+        ctaUrl: buildAppUrl(appBaseUrl, asString(payload.admin_reports_path, '/admin/reports?tab=appeals')),
+        footerNote: 'Mandatory administrator moderation alert from Ideora.',
+      });
+    }
+
+    case 'moderation_appeal_decided': {
+      const decision = asString(payload.decision, 'reviewed');
+      const targetType = asString(payload.target_type, 'content');
+      const adminNotes = asString(payload.admin_notes);
+      const isApproved = decision.toLowerCase() === 'approved';
+      const subject = isApproved
+        ? 'Your Ideora moderation appeal was approved'
+        : 'Update on your Ideora moderation appeal';
+      const details: Array<{ label: string; value: string }> = [
+        { label: 'Appeal Target', value: targetType },
+        { label: 'Decision', value: decision.toUpperCase() },
+      ];
+      if (adminNotes) {
+        details.push({ label: 'Moderator Notes', value: adminNotes });
+      }
+      return renderBrandedLayout(subject, appBaseUrl, {
+        badgeLabel: isApproved ? 'Appeal Approved' : 'Appeal Update',
+        badgeTone: isApproved ? 'success' : 'warning',
+        heading: isApproved ? 'Moderation Appeal Approved' : 'Moderation Appeal Decision',
+        greeting: `Hi ${recipientName},`,
+        paragraphs: [
+          isApproved
+            ? `A moderator has approved your appeal regarding your ${targetType} decision and restored eligibility where applicable.`
+            : `A moderator has reviewed your appeal regarding your ${targetType} decision and kept the current determination in place.`,
+        ],
+        details,
+        ctaLabel: 'View in Notifications',
+        ctaUrl: buildAppUrl(appBaseUrl, asString(payload.action_path, '/notifications')),
+        footerNote: 'This is a mandatory moderation appeal confirmation from Ideora.',
       });
     }
 

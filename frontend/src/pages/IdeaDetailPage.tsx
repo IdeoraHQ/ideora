@@ -52,6 +52,7 @@ import {
   fetchIdeaRequests,
   updateRequestStatus,
   getOrCreateConversation,
+  submitModerationAppeal,
 } from '@/services/api';
 import type {
   Idea,
@@ -125,6 +126,13 @@ export const IdeaDetailPage: React.FC = () => {
   // Comment State
   const [commentText, setCommentText] = useState('');
   const [postingComment, setPostingComment] = useState(false);
+
+  // Moderation Appeal State
+  const [modAppealOpen, setModAppealOpen] = useState(false);
+  const [modAppealText, setModAppealText] = useState('');
+  const [submittingModAppeal, setSubmittingModAppeal] = useState(false);
+  const [modAppealStatusMsg, setModAppealStatusMsg] = useState<string | null>(null);
+  const [modAppealErrMsg, setModAppealErrMsg] = useState<string | null>(null);
 
   const loadIdeaData = useCallback(async () => {
     if (authLoading) return;
@@ -717,6 +725,96 @@ export const IdeaDetailPage: React.FC = () => {
 
       {/* Main Container */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-8">
+        {isCreator && idea.moderation_status !== 'approved' && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/90 p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <Shield className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-amber-950">
+                    Moderation Status:{' '}
+                    {idea.moderation_status === 'pending_review'
+                      ? 'Pending Moderator Review'
+                      : idea.moderation_status === 'rejected'
+                        ? 'Rejected by Moderation'
+                        : 'Removed by Moderation'}
+                  </p>
+                  <p className="text-xs text-amber-900 leading-relaxed break-words">
+                    {idea.moderation_reason ||
+                      'This idea is currently withheld from public discovery pending a moderation decision.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setModAppealErrMsg(null);
+                  setModAppealStatusMsg(null);
+                  setModAppealOpen((prev) => !prev);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors shrink-0 self-start sm:self-auto"
+              >
+                <Scale className="h-3.5 w-3.5" />
+                <span>{modAppealOpen ? 'Close Appeal' : 'Appeal Moderation Decision'}</span>
+              </button>
+            </div>
+
+            {modAppealStatusMsg && (
+              <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+                {modAppealStatusMsg}
+              </p>
+            )}
+            {modAppealErrMsg && (
+              <p className="rounded-xl border border-functional-error/30 bg-functional-error-light px-3 py-2 text-xs font-semibold text-functional-error">
+                {modAppealErrMsg}
+              </p>
+            )}
+
+            {modAppealOpen && (
+              <div className="rounded-xl border border-amber-200 bg-white p-3.5 space-y-2.5">
+                <textarea
+                  rows={3}
+                  value={modAppealText}
+                  onChange={(e) => setModAppealText(e.target.value)}
+                  placeholder="Explain why this idea complies with Ideora guidelines (minimum 20 characters)..."
+                  className="w-full rounded-xl border border-surface-border bg-surface-soft p-2.5 text-xs text-typography-navy focus:border-brand-royal focus:outline-none"
+                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={submittingModAppeal}
+                    onClick={async () => {
+                      setSubmittingModAppeal(true);
+                      setModAppealErrMsg(null);
+                      setModAppealStatusMsg(null);
+                      const { error: appErr } = await submitModerationAppeal({
+                        targetType: 'idea',
+                        targetId: idea.id,
+                        appealReason: modAppealText,
+                      });
+                      setSubmittingModAppeal(false);
+                      if (appErr) {
+                        setModAppealErrMsg(appErr.message);
+                        return;
+                      }
+                      setModAppealText('');
+                      setModAppealOpen(false);
+                      setModAppealStatusMsg(
+                        'Your appeal has been submitted to our moderation team.'
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-brand-royal px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
+                  >
+                    <span>
+                      {submittingModAppeal ? 'Submitting...' : 'Submit Appeal'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* 2. Hero Header Card */}
         <div className="rounded-3xl border border-surface-border bg-surface-white p-6 sm:p-8 lg:p-10 shadow-2xs overflow-hidden">
           {/* Badges Bar: Category, Collab Type, Status, Upvote */}

@@ -248,3 +248,64 @@ export type AdminEmailOutboxItem =
 
 export type AdminEmailEnqueueErrorItem =
   Database['public']['Functions']['admin_list_email_enqueue_errors']['Returns'][number];
+
+export interface AiModerationConfig {
+  enabled: boolean;
+  evaluate_ideas: boolean;
+  evaluate_comments: boolean;
+  evaluate_profiles: boolean;
+  pending_review_confidence: number;
+  warn_confidence: number;
+  suspend_confidence: number;
+  uncertain_confidence_floor: number;
+  auto_suspend_hours: number;
+  warn_threshold_for_auto_suspend: number;
+  warn_window_days: number;
+  test_fixture_usernames: string[];
+}
+
+export interface AdminAiModerationEventItem {
+  id: string;
+  target_type: 'idea' | 'comment' | 'profile';
+  target_id: string;
+  user_id: string;
+  username: string;
+  full_name: string;
+  classification_source: 'groq' | 'test_fixture' | 'fallback_error';
+  model: string | null;
+  primary_category: string;
+  categories: string[];
+  severity: 'none' | 'low' | 'medium' | 'high' | 'critical';
+  severity_score: number;
+  confidence: number;
+  recommended_action: 'allow' | 'pending_review' | 'warn' | 'suspend' | 'ban_review';
+  applied_action: 'allow' | 'pending_review' | 'warn' | 'suspend';
+  requires_admin_review: boolean;
+  escalated_for_ban_review: boolean;
+  rationale: string | null;
+  content_excerpt: string | null;
+  review_status: 'not_required' | 'pending_admin' | 'upheld' | 'overturned';
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  review_notes: string | null;
+  created_at: string;
+}
+
+export type ModerationAppealTargetType = 'warning' | 'idea' | 'comment' | 'profile';
+export type ModerationAppealStatus = 'pending' | 'approved' | 'rejected';
+
+export interface AdminModerationAppealItem {
+  id: string;
+  user_id: string;
+  username: string;
+  full_name: string;
+  moderation_event_id: string | null;
+  target_type: ModerationAppealTargetType;
+  target_id: string;
+  appeal_reason: string;
+  status: ModerationAppealStatus;
+  admin_notes: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}

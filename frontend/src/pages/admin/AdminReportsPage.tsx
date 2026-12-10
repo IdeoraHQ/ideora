@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   RefreshCw,
   Loader2,
@@ -7,13 +8,27 @@ import {
   Flag,
   ChevronLeft,
   ChevronRight,
+  Bot,
+  Scale,
+  ShieldAlert,
 } from 'lucide-react';
 import {
   fetchAdminReports,
   adminResolveReport,
+  fetchAdminAiModerationEvents,
+  adminReviewAiModerationEvent,
+  fetchAdminModerationAppeals,
+  adminResolveModerationAppeal,
 } from '@/services/api/admin';
 import { CustomSelect } from '@/components/common';
-import type { Report, ReportStatus, ReportTargetType } from '@/types';
+import type {
+  AdminAiModerationEventItem,
+  AdminModerationAppealItem,
+  ModerationAppealStatus,
+  Report,
+  ReportStatus,
+  ReportTargetType,
+} from '@/types';
 import { cn } from '@/utils/cn';
 
 const PAGE_SIZE = 20;
@@ -42,6 +57,25 @@ const STATUS_BADGE: Record<ReportStatus, string> = {
 };
 
 export const AdminReportsPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab');
+  const activeTab: 'reports' | 'ai-log' | 'appeals' =
+    rawTab === 'ai-log'
+      ? 'ai-log'
+      : rawTab === 'appeals'
+        ? 'appeals'
+        : 'reports';
+
+  const setActiveTab = (tab: 'reports' | 'ai-log' | 'appeals') => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'reports') {
+      next.delete('tab');
+    } else {
+      next.set('tab', tab);
+    }
+    setSearchParams(next, { replace: true });
+  };
+
   const [reports, setReports] = useState<Report[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<ReportStatus | 'all'>('all');
@@ -57,6 +91,27 @@ export const AdminReportsPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [actionErr, setActionErr] = useState<string | null>(null);
+
+  // AI Moderation Log state
+  const [aiEvents, setAiEvents] = useState<AdminAiModerationEventItem[]>([]);
+  const [loadingAi, setLoadingAi] = useState(false);
+  const [aiActionFilter, setAiActionFilter] = useState<
+    'all' | 'allow' | 'pending_review' | 'warn' | 'suspend'
+  >('all');
+  const [onlyEscalated, setOnlyEscalated] = useState(false);
+  const [aiNotesById, setAiNotesById] = useState<Record<string, string>>({});
+  const [reviewingEventId, setReviewingEventId] = useState<string | null>(null);
+
+  // Content & Warning Moderation Appeals state
+  const [appeals, setAppeals] = useState<AdminModerationAppealItem[]>([]);
+  const [loadingAppeals, setLoadingAppeals] = useState(false);
+  const [appealStatusFilter, setAppealStatusFilter] = useState<
+    ModerationAppealStatus | 'all'
+  >('pending');
+  const [appealNotesById, setAppealNotesById] = useState<Record<string, string>>({});
+  const [resolvingAppealId, setResolvingAppealId] = useState<string | null>(null);
+  const [modFeedbackMsg, setModFeedbackMsg] = useState<string | null>(null);
+  const [modFeedbackErr, setModFeedbackErr] = useState<string | null>(null);
 
   const loadReports = useCallback(async () => {
     setLoading(true);
@@ -85,6 +140,89 @@ export const AdminReportsPage: React.FC = () => {
   useEffect(() => {
     void loadReports();
   }, [loadReports]);
+
+  const loadAiEvents = useCallback(async () => {
+    setLoadingAi(true);
+    const { data, error: fetchErr } = await fetchAdminAiModerationEvents({
+      appliedAction: aiActionFilter,
+      onlyEscalated,
+      limit: 40,
+      offset: 0,
+    });
+    setLoadingAi(false);
+    if (fetchErr) {
+      setModFeedbackErr(fetchErr.message || 'Failed to load AI moderation log.');
+      return;
+    }
+    setAiEvents(data);
+  }, [aiActionFilter, onlyEscalated]);
+
+  const loadAppeals = useCallback(async () => {
+    setLoadingAppeals(true);
+    const { data, error: fetchErr } = await fetchAdminModerationAppeals({
+      status: appealStatusFilter,
+      limit: 40,
+      offset: 0,
+    });
+    setLoadingAppeals(false);
+    if (fetchErr) {
+      setModFeedbackErr(fetchErr.message || 'Failed to load moderation appeals.');
+      return;
+    }
+    setAppeals(data);
+  }, [appealStatusFilter]);
+
+  useEffect(() => {
+    if (activeTab === 'ai-log') {
+      void loadAiEvents();
+    } else if (activeTab === 'appeals') {
+      void loadAppeals();
+    }
+  }, [activeTab, loadAiEvents, loadAppeals]);
+
+  const handleReviewAiEvent = async (
+    eventId: string,
+    decision: 'upheld' | 'overturned'
+  ) => {
+    if (reviewingEventId) return;
+    setReviewingEventId(eventId);
+    setModFeedbackMsg(null);
+    setModFeedbackErr(null);
+    const { error: err } = await adminReviewAiModerationEvent({
+      eventId,
+      decision,
+      notes: aiNotesById[eventId],
+    });
+    setReviewingEventId(null);
+    if (err) {
+      setModFeedbackErr(err.message);
+      return;
+    }
+    setModFeedbackMsg(`AI moderation event marked as ${decision}.`);
+    await loadAiEvents();
+  };
+
+  const handleResolveAppeal = async (
+    appealId: string,
+    decision: 'approved' | 'rejected'
+  ) => {
+    if (resolvingAppealId) return;
+    setResolvingAppealId(appealId);
+    setModFeedbackMsg(null);
+    setModFeedbackErr(null);
+    const { error: err } = await adminResolveModerationAppeal({
+      appealId,
+      decision,
+      adminNotes: appealNotesById[appealId],
+    });
+    setResolvingAppealId(null);
+    if (err) {
+      setModFeedbackErr(err.message);
+      return;
+    }
+    setModFeedbackMsg(`Moderation appeal ${decision} and user notified.`);
+    await loadAppeals();
+  };
 
   const selectedReport = reports.find((r) => r.id === selectedId) ?? null;
 
@@ -135,15 +273,342 @@ export const AdminReportsPage: React.FC = () => {
         </div>
         <button
           type="button"
-          onClick={() => void loadReports()}
-          disabled={loading}
+          onClick={() => {
+            if (activeTab === 'reports') void loadReports();
+            else if (activeTab === 'ai-log') void loadAiEvents();
+            else void loadAppeals();
+          }}
+          disabled={loading || loadingAi || loadingAppeals}
           className="inline-flex items-center gap-2 rounded-xl border border-surface-border bg-surface-white px-4 py-2 text-xs font-semibold text-typography-navy hover:bg-surface-soft transition-colors disabled:opacity-60 self-start sm:self-auto"
         >
-          <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
+          <RefreshCw
+            className={cn(
+              'h-3.5 w-3.5',
+              (loading || loadingAi || loadingAppeals) && 'animate-spin'
+            )}
+          />
           <span>Refresh</span>
         </button>
       </div>
 
+      {/* Mode Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-surface-border pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab('reports')}
+          className={cn(
+            'inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all border',
+            activeTab === 'reports'
+              ? 'border-brand-pale bg-brand-ice text-brand-royal shadow-xs'
+              : 'border-surface-border bg-surface-white text-typography-slate hover:text-typography-navy'
+          )}
+        >
+          <Flag className="h-3.5 w-3.5" />
+          <span>User Reports</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('ai-log')}
+          className={cn(
+            'inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all border',
+            activeTab === 'ai-log'
+              ? 'border-brand-pale bg-brand-ice text-brand-royal shadow-xs'
+              : 'border-surface-border bg-surface-white text-typography-slate hover:text-typography-navy'
+          )}
+        >
+          <Bot className="h-3.5 w-3.5" />
+          <span>AI Moderation Log</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('appeals')}
+          className={cn(
+            'inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all border',
+            activeTab === 'appeals'
+              ? 'border-brand-pale bg-brand-ice text-brand-royal shadow-xs'
+              : 'border-surface-border bg-surface-white text-typography-slate hover:text-typography-navy'
+          )}
+        >
+          <Scale className="h-3.5 w-3.5" />
+          <span>Moderation Appeals</span>
+        </button>
+      </div>
+
+      {activeTab === 'ai-log' ? (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-surface-border bg-surface-white p-4 shadow-sm flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-[200px]">
+              <CustomSelect
+                value={aiActionFilter}
+                onChange={(val) =>
+                  setAiActionFilter(
+                    val as 'all' | 'allow' | 'pending_review' | 'warn' | 'suspend'
+                  )
+                }
+                options={[
+                  { label: 'All Applied Actions', value: 'all' },
+                  { label: 'Allow', value: 'allow' },
+                  { label: 'Pending Review', value: 'pending_review' },
+                  { label: 'Warn', value: 'warn' },
+                  { label: 'Suspend', value: 'suspend' },
+                ]}
+                triggerClassName="bg-surface-soft"
+              />
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-typography-navy cursor-pointer">
+              <input
+                type="checkbox"
+                checked={onlyEscalated}
+                onChange={(e) => setOnlyEscalated(e.target.checked)}
+                className="h-4 w-4 rounded border-surface-border text-brand-royal focus:ring-brand-royal"
+              />
+              <span>Only Escalated for Ban Review</span>
+            </label>
+          </div>
+
+          {modFeedbackErr && (
+            <div className="flex items-center gap-2 rounded-xl border border-functional-error/30 bg-functional-error-light p-3.5 text-xs font-semibold text-functional-error">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{modFeedbackErr}</span>
+            </div>
+          )}
+          {modFeedbackMsg && (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-semibold text-emerald-800">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <span>{modFeedbackMsg}</span>
+            </div>
+          )}
+
+          {loadingAi ? (
+            <div className="rounded-2xl border border-surface-border bg-surface-white p-12 flex items-center justify-center gap-2 text-sm text-typography-slate">
+              <Loader2 className="h-5 w-5 animate-spin text-brand-royal" />
+              <span>Loading AI moderation events...</span>
+            </div>
+          ) : aiEvents.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-surface-border bg-surface-white p-12 text-center">
+              <p className="text-sm font-semibold text-typography-navy">
+                No AI moderation events recorded for the selected filters.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {aiEvents.map((ev) => (
+                <div
+                  key={ev.id}
+                  className="rounded-2xl border border-surface-border bg-surface-white p-5 shadow-sm space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-md border border-surface-border bg-surface-soft px-2 py-0.5 text-[10px] font-bold uppercase text-typography-navy">
+                        {ev.target_type}
+                      </span>
+                      <span className="rounded-full border border-brand-pale bg-brand-ice px-2.5 py-0.5 text-[10px] font-semibold text-brand-royal uppercase">
+                        Action: {ev.applied_action.replace('_', ' ')}
+                      </span>
+                      <span className="text-[11px] text-typography-slate font-medium">
+                        {ev.primary_category} &bull; conf{' '}
+                        {Number(ev.confidence).toFixed(2)} &bull; {ev.classification_source}
+                      </span>
+                      {ev.escalated_for_ban_review && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[10px] font-bold text-rose-700">
+                          <ShieldAlert className="h-3 w-3" />
+                          Human Ban Review Required
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] font-semibold capitalize text-typography-muted">
+                      Review: {ev.review_status.replace('_', ' ')}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-typography-navy">
+                    User: <span className="font-semibold">@{ev.username}</span> (
+                    {ev.full_name}) &bull; {new Date(ev.created_at).toLocaleString()}
+                  </p>
+
+                  {ev.rationale && (
+                    <p className="text-xs text-typography-slate">{ev.rationale}</p>
+                  )}
+
+                  {ev.content_excerpt && (
+                    <p className="rounded-xl border border-surface-border bg-surface-soft p-3 text-xs text-typography-navy break-words">
+                      {ev.content_excerpt}
+                    </p>
+                  )}
+
+                  {ev.escalated_for_ban_review && (
+                    <div className="pt-1">
+                      <Link
+                        to="/admin/users"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-royal hover:underline"
+                      >
+                        Open User Management to confirm permanent ban if warranted &rarr;
+                      </Link>
+                    </div>
+                  )}
+
+                  {ev.review_status === 'pending_admin' && (
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 pt-2 border-t border-surface-border">
+                      <input
+                        type="text"
+                        value={aiNotesById[ev.id] || ''}
+                        onChange={(e) =>
+                          setAiNotesById((prev) => ({
+                            ...prev,
+                            [ev.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="Optional moderator notes..."
+                        className="flex-1 rounded-xl border border-surface-border bg-surface-soft px-3 py-1.5 text-xs text-typography-navy focus:border-brand-royal focus:outline-none"
+                      />
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={reviewingEventId === ev.id}
+                          onClick={() => void handleReviewAiEvent(ev.id, 'upheld')}
+                          className="rounded-xl border border-surface-border bg-surface-white px-3.5 py-1.5 text-xs font-semibold text-typography-navy hover:bg-surface-soft disabled:opacity-60"
+                        >
+                          Uphold
+                        </button>
+                        <button
+                          type="button"
+                          disabled={reviewingEventId === ev.id}
+                          onClick={() => void handleReviewAiEvent(ev.id, 'overturned')}
+                          className="rounded-xl bg-brand-royal px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
+                        >
+                          Overturn &amp; Restore
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : activeTab === 'appeals' ? (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-surface-border bg-surface-white p-4 shadow-sm flex flex-wrap items-center gap-4">
+            <div className="min-w-[200px]">
+              <CustomSelect
+                value={appealStatusFilter}
+                onChange={(val) =>
+                  setAppealStatusFilter(val as ModerationAppealStatus | 'all')
+                }
+                options={[
+                  { label: 'Pending Appeals', value: 'pending' },
+                  { label: 'Approved Appeals', value: 'approved' },
+                  { label: 'Rejected Appeals', value: 'rejected' },
+                  { label: 'All Appeals', value: 'all' },
+                ]}
+                triggerClassName="bg-surface-soft"
+              />
+            </div>
+          </div>
+
+          {modFeedbackErr && (
+            <div className="flex items-center gap-2 rounded-xl border border-functional-error/30 bg-functional-error-light p-3.5 text-xs font-semibold text-functional-error">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{modFeedbackErr}</span>
+            </div>
+          )}
+          {modFeedbackMsg && (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-semibold text-emerald-800">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <span>{modFeedbackMsg}</span>
+            </div>
+          )}
+
+          {loadingAppeals ? (
+            <div className="rounded-2xl border border-surface-border bg-surface-white p-12 flex items-center justify-center gap-2 text-sm text-typography-slate">
+              <Loader2 className="h-5 w-5 animate-spin text-brand-royal" />
+              <span>Loading moderation appeals...</span>
+            </div>
+          ) : appeals.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-surface-border bg-surface-white p-12 text-center">
+              <p className="text-sm font-semibold text-typography-navy">
+                No moderation appeals match the selected filter.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {appeals.map((appeal) => (
+                <div
+                  key={appeal.id}
+                  className="rounded-2xl border border-surface-border bg-surface-white p-5 shadow-sm space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-md border border-surface-border bg-surface-soft px-2 py-0.5 text-[10px] font-bold uppercase text-typography-navy">
+                        {appeal.target_type}
+                      </span>
+                      <span className="text-xs font-semibold text-typography-navy">
+                        @{appeal.username} ({appeal.full_name})
+                      </span>
+                    </div>
+                    <span className="rounded-full border border-surface-border px-2.5 py-0.5 text-[10px] font-semibold capitalize text-typography-slate">
+                      {appeal.status}
+                    </span>
+                  </div>
+
+                  <p className="rounded-xl border border-surface-border bg-surface-soft p-3 text-xs text-typography-navy break-words">
+                    {appeal.appeal_reason}
+                  </p>
+
+                  {appeal.admin_notes && (
+                    <p className="text-xs text-typography-slate">
+                      Admin Notes: {appeal.admin_notes}
+                    </p>
+                  )}
+
+                  {appeal.status === 'pending' && (
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 pt-2 border-t border-surface-border">
+                      <input
+                        type="text"
+                        value={appealNotesById[appeal.id] || ''}
+                        onChange={(e) =>
+                          setAppealNotesById((prev) => ({
+                            ...prev,
+                            [appeal.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="Moderator resolution notes..."
+                        className="flex-1 rounded-xl border border-surface-border bg-surface-soft px-3 py-1.5 text-xs text-typography-navy focus:border-brand-royal focus:outline-none"
+                      />
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={resolvingAppealId === appeal.id}
+                          onClick={() =>
+                            void handleResolveAppeal(appeal.id, 'rejected')
+                          }
+                          className="rounded-xl border border-surface-border bg-surface-white px-3.5 py-1.5 text-xs font-semibold text-typography-navy hover:bg-surface-soft disabled:opacity-60"
+                        >
+                          Reject
+                        </button>
+                        <button
+                          type="button"
+                          disabled={resolvingAppealId === appeal.id}
+                          onClick={() =>
+                            void handleResolveAppeal(appeal.id, 'approved')
+                          }
+                          className="rounded-xl bg-brand-royal px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
+                        >
+                          Approve &amp; Restore
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
       {/* Filters */}
       <div className="rounded-2xl border border-surface-border bg-surface-white p-4 shadow-sm flex flex-wrap items-center gap-4">
         <div className="min-w-[200px]">
@@ -355,6 +820,8 @@ export const AdminReportsPage: React.FC = () => {
             </div>
           )}
         </div>
+      )}
+        </>
       )}
     </div>
   );

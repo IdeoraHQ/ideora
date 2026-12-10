@@ -4,12 +4,15 @@ import type {
   AccountReviewStatus,
   AccountStatus,
   AdminAccountReviewRequestItem,
+  AdminAiModerationEventItem,
   AccountReviewRequest,
   AdminAuditLog,
   AdminEmailEnqueueErrorItem,
   AdminEmailOutboxItem,
   AdminEmailOutboxSummary,
+  AdminModerationAppealItem,
   AdminPlatformStats,
+  ModerationAppealStatus,
   IdeaModerationHistoryItem,
   IdeaModerationStatus,
   IdeaStatus,
@@ -721,5 +724,115 @@ export async function fetchAdminEmailEnqueueErrors(
     };
   } catch (err) {
     return { data: [], error: err as Error };
+  }
+}
+
+/**
+ * Fetch AI moderation events for Admin AI Moderation Log
+ */
+export async function fetchAdminAiModerationEvents(filters?: {
+  appliedAction?: 'all' | 'allow' | 'pending_review' | 'warn' | 'suspend';
+  reviewStatus?: 'all' | 'not_required' | 'pending_admin' | 'upheld' | 'overturned';
+  onlyEscalated?: boolean;
+  limit?: number;
+  offset?: number;
+}): Promise<{ data: AdminAiModerationEventItem[]; error: Error | null }> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data, error } = await (supabase.rpc as any)(
+      'admin_list_ai_moderation_events',
+      {
+        p_applied_action: filters?.appliedAction ?? 'all',
+        p_review_status: filters?.reviewStatus ?? 'all',
+        p_only_escalated: filters?.onlyEscalated ?? false,
+        p_limit: filters?.limit ?? 30,
+        p_offset: filters?.offset ?? 0,
+      }
+    );
+    if (error) throw error;
+    return {
+      data: (data as AdminAiModerationEventItem[] | null) || [],
+      error: null,
+    };
+  } catch (err) {
+    return { data: [], error: err as Error };
+  }
+}
+
+/**
+ * Uphold or overturn an AI moderation event (overturn restores pending_review ideas/comments)
+ */
+export async function adminReviewAiModerationEvent(params: {
+  eventId: string;
+  decision: 'upheld' | 'overturned';
+  notes?: string;
+}): Promise<{ error: Error | null }> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { error } = await (supabase.rpc as any)(
+      'admin_review_ai_moderation_event',
+      {
+        p_event_id: params.eventId,
+        p_decision: params.decision,
+        p_notes: params.notes?.trim() || null,
+      }
+    );
+    if (error) throw error;
+    return { error: null };
+  } catch (err) {
+    return { error: err as Error };
+  }
+}
+
+/**
+ * Fetch content & warning moderation appeals for Admin Appeals Queue
+ */
+export async function fetchAdminModerationAppeals(filters?: {
+  status?: ModerationAppealStatus | 'all';
+  limit?: number;
+  offset?: number;
+}): Promise<{ data: AdminModerationAppealItem[]; error: Error | null }> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data, error } = await (supabase.rpc as any)(
+      'admin_list_moderation_appeals',
+      {
+        p_status: filters?.status ?? 'all',
+        p_limit: filters?.limit ?? 30,
+        p_offset: filters?.offset ?? 0,
+      }
+    );
+    if (error) throw error;
+    return {
+      data: (data as AdminModerationAppealItem[] | null) || [],
+      error: null,
+    };
+  } catch (err) {
+    return { data: [], error: err as Error };
+  }
+}
+
+/**
+ * Approve or reject a content/warning moderation appeal
+ */
+export async function adminResolveModerationAppeal(params: {
+  appealId: string;
+  decision: 'approved' | 'rejected';
+  adminNotes?: string;
+}): Promise<{ error: Error | null }> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { error } = await (supabase.rpc as any)(
+      'admin_resolve_moderation_appeal',
+      {
+        p_appeal_id: params.appealId,
+        p_decision: params.decision,
+        p_admin_notes: params.adminNotes?.trim() || null,
+      }
+    );
+    if (error) throw error;
+    return { error: null };
+  } catch (err) {
+    return { error: err as Error };
   }
 }

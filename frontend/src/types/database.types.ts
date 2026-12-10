@@ -35,7 +35,10 @@ export type NotificationType =
   | 'idea_upvoted'
   | 'new_message'
   | 'feedback_updated'
-  | 'account_review';
+  | 'account_review'
+  | 'idea_moderation'
+  | 'moderation_warning'
+  | 'moderation_appeal';
 export type AccountReviewStatus = 'pending' | 'approved' | 'rejected';
 export type ThemePreference = 'light' | 'dark' | 'system';
 
@@ -303,6 +306,8 @@ export interface Database {
           idea_id: string;
           author_id: string;
           content: string;
+          moderation_status?: IdeaModerationStatus;
+          moderation_reason?: string | null;
           created_at: string;
           updated_at: string;
         };

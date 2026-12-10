@@ -313,7 +313,9 @@ export const CreateIdeaPage: React.FC = () => {
       }
 
       setSuccessMessage(
-        `Idea published successfully! Opening project workspace...${starterNote}`
+        data.moderation_status === 'pending_review'
+          ? `Idea submitted and placed in moderation review before public listing.${starterNote}`
+          : `Idea published successfully! Opening project workspace...${starterNote}`
       );
       setTimeout(() => {
         navigate(`/ideas/${data.slug}`);

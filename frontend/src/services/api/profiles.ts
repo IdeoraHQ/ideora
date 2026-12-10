@@ -1,4 +1,5 @@
 import { supabase } from '@/services/supabase/client';
+import { evaluateContentModeration } from '@/services/api/moderation';
 import type { Database, DiscoverablePerson } from '@/types';
 
 type ProfileRow = Database['public']['Tables']['profiles']['Row'];
@@ -92,10 +93,12 @@ export async function updateCurrentProfile(
           { p_role: role }
         );
         if (roleError) throw roleError;
+        await evaluateContentModeration('profile', user.id);
         return { data: roleUpdated, error: null };
       }
     }
 
+    await evaluateContentModeration('profile', user.id);
     return { data, error: null };
   } catch (err) {
     return { data: null, error: err as Error };

@@ -16,6 +16,7 @@ import {
   type SignUpPayload,
 } from '@/services/api/auth';
 import { invalidateIdeasCache } from '@/services/api/ideas';
+import { onAccountStatusRecheck } from '@/utils/restrictionSignal';
 import type { AccountRestrictionInfo, UserProfile } from '@/types';
 
 interface AuthContextValue {
@@ -137,8 +138,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [applyAuthState]);
 
-  // Real-time & focus enforcement so mid-session bans/suspensions or restorations
-  // take effect immediately without waiting for a manual page refresh.
+  // Real-time, HTTP error, & focus enforcement so mid-session bans/suspensions or
+  // restorations take effect immediately without waiting for a manual page refresh.
   useEffect(() => {
     if (!sessionUserId) return;
 
@@ -149,6 +150,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
     window.addEventListener('focus', handleFocus);
     document.addEventListener('visibilitychange', handleFocus);
+    const unsubscribeSignal = onAccountStatusRecheck(() => {
+      void refreshProfile();
+    });
+    const periodicTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshProfile();
+      }
+    }, 45_000);
 
     const channel = supabase
       .channel(`account-security-${sessionUserId}`)
@@ -169,6 +178,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleFocus);
+      unsubscribeSignal();
+      window.clearInterval(periodicTimer);
       void supabase.removeChannel(channel);
     };
   }, [sessionUserId, refreshProfile]);

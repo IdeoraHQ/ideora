@@ -8,6 +8,8 @@
     "typecheck": "npm --prefix frontend run typecheck",
     "lint": "npm --prefix frontend run lint",
     "preview": "npm --prefix frontend run preview"
+  },
+  "devDependencies": {
+    "supabase": "^3.5.0"
   }
 }
-

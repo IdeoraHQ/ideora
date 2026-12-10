@@ -18,7 +18,12 @@ import {
   type AdminIdeaItem,
 } from '@/services/api/admin';
 import { CustomSelect } from '@/components/common';
-import type { FeaturedCaseStudy, Json, PlatformSetting } from '@/types';
+import type {
+  AiModerationConfig,
+  FeaturedCaseStudy,
+  Json,
+  PlatformSetting,
+} from '@/types';
 import { cn } from '@/utils/cn';
 
 function isBooleanSetting(value: Json): value is { enabled: boolean; message?: string } {
@@ -43,6 +48,49 @@ const DEFAULT_SPOTLIGHT: FeaturedCaseStudy = {
   cta_label: 'View Initiative',
   cta_url: '',
 };
+
+const DEFAULT_AI_MODERATION_CONFIG: AiModerationConfig = {
+  enabled: true,
+  evaluate_ideas: true,
+  evaluate_comments: true,
+  evaluate_profiles: true,
+  pending_review_confidence: 0.55,
+  warn_confidence: 0.75,
+  suspend_confidence: 0.9,
+  uncertain_confidence_floor: 0.45,
+  auto_suspend_hours: 72,
+  warn_threshold_for_auto_suspend: 3,
+  warn_window_days: 30,
+  test_fixture_usernames: [],
+};
+
+function parseAiModerationConfig(value: Json | undefined): AiModerationConfig {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { ...DEFAULT_AI_MODERATION_CONFIG };
+  }
+  const raw = value as Record<string, unknown>;
+  const asNum = (v: unknown, fallback: number) =>
+    typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+  return {
+    enabled: typeof raw.enabled === 'boolean' ? raw.enabled : true,
+    evaluate_ideas:
+      typeof raw.evaluate_ideas === 'boolean' ? raw.evaluate_ideas : true,
+    evaluate_comments:
+      typeof raw.evaluate_comments === 'boolean' ? raw.evaluate_comments : true,
+    evaluate_profiles:
+      typeof raw.evaluate_profiles === 'boolean' ? raw.evaluate_profiles : true,
+    pending_review_confidence: asNum(raw.pending_review_confidence, 0.55),
+    warn_confidence: asNum(raw.warn_confidence, 0.75),
+    suspend_confidence: asNum(raw.suspend_confidence, 0.9),
+    uncertain_confidence_floor: asNum(raw.uncertain_confidence_floor, 0.45),
+    auto_suspend_hours: asNum(raw.auto_suspend_hours, 72),
+    warn_threshold_for_auto_suspend: asNum(raw.warn_threshold_for_auto_suspend, 3),
+    warn_window_days: asNum(raw.warn_window_days, 30),
+    test_fixture_usernames: Array.isArray(raw.test_fixture_usernames)
+      ? raw.test_fixture_usernames.filter((x): x is string => typeof x === 'string')
+      : [],
+  };
+}
 
 function parseSpotlight(value: Json | undefined): FeaturedCaseStudy {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -91,6 +139,14 @@ export const AdminSettingsPage: React.FC = () => {
   const [spotlightReason, setSpotlightReason] = useState('');
   const [savingSpotlight, setSavingSpotlight] = useState(false);
 
+  // AI Content Moderation & Thresholds configuration state
+  const [aiModConfig, setAiModConfig] = useState<AiModerationConfig>(
+    DEFAULT_AI_MODERATION_CONFIG
+  );
+  const [fixtureUsernamesInput, setFixtureUsernamesInput] = useState('');
+  const [aiModReason, setAiModReason] = useState('');
+  const [savingAiMod, setSavingAiMod] = useState(false);
+
   const loadSettings = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -126,6 +182,11 @@ export const AdminSettingsPage: React.FC = () => {
       const parsed = parseSpotlight(caseStudyRow?.value);
       setSpotlight(parsed);
       setSpotlightRolesInput(parsed.roles_filled.join(', '));
+
+      const aiModRow = data.find((s) => s.key === 'ai_moderation_config');
+      const parsedAiMod = parseAiModerationConfig(aiModRow?.value);
+      setAiModConfig(parsedAiMod);
+      setFixtureUsernamesInput(parsedAiMod.test_fixture_usernames.join(', '));
     }
     setLoading(false);
   }, []);
@@ -258,6 +319,68 @@ export const AdminSettingsPage: React.FC = () => {
     window.location.href = '/admin';
   };
 
+  const handleSaveAiModConfig = async () => {
+    if (savingAiMod) return;
+    setSaveMsg(null);
+    setSaveErr(null);
+
+    const clampConfidence = (v: number) => Math.min(1, Math.max(0.1, v));
+    const pendingConf = clampConfidence(aiModConfig.pending_review_confidence);
+    const warnConf = Math.max(pendingConf, clampConfidence(aiModConfig.warn_confidence));
+    const suspendConf = Math.max(warnConf, clampConfidence(aiModConfig.suspend_confidence));
+    const uncertainFloor = Math.min(
+      pendingConf,
+      clampConfidence(aiModConfig.uncertain_confidence_floor)
+    );
+
+    const allowlist = fixtureUsernamesInput
+      .split(',')
+      .map((s) => s.trim().replace(/^@+/, '').toLowerCase())
+      .filter(Boolean);
+
+    const payload: AiModerationConfig = {
+      enabled: aiModConfig.enabled,
+      evaluate_ideas: aiModConfig.evaluate_ideas,
+      evaluate_comments: aiModConfig.evaluate_comments,
+      evaluate_profiles: aiModConfig.evaluate_profiles,
+      pending_review_confidence: Math.round(pendingConf * 100) / 100,
+      warn_confidence: Math.round(warnConf * 100) / 100,
+      suspend_confidence: Math.round(suspendConf * 100) / 100,
+      uncertain_confidence_floor: Math.round(uncertainFloor * 100) / 100,
+      auto_suspend_hours: Math.min(
+        720,
+        Math.max(1, Math.round(aiModConfig.auto_suspend_hours))
+      ),
+      warn_threshold_for_auto_suspend: Math.min(
+        10,
+        Math.max(2, Math.round(aiModConfig.warn_threshold_for_auto_suspend))
+      ),
+      warn_window_days: Math.min(
+        365,
+        Math.max(1, Math.round(aiModConfig.warn_window_days))
+      ),
+      test_fixture_usernames: allowlist,
+    };
+
+    setSavingAiMod(true);
+    const { data, error: err } = await adminUpdatePlatformSetting({
+      key: 'ai_moderation_config',
+      value: payload as unknown as Json,
+      reason:
+        aiModReason.trim() || 'Updated AI content moderation thresholds and scope',
+    });
+    setSavingAiMod(false);
+
+    if (err || !data) {
+      setSaveErr(err?.message || 'Failed to save AI moderation configuration.');
+      return;
+    }
+
+    setAiModReason('');
+    setSaveMsg('AI content moderation thresholds saved and recorded in audit logs.');
+    await loadSettings();
+  };
+
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -316,7 +439,11 @@ export const AdminSettingsPage: React.FC = () => {
       ) : (
         <div className="space-y-4">
           {settings
-            .filter((setting) => setting.key !== 'featured_case_study')
+            .filter(
+              (setting) =>
+                setting.key !== 'featured_case_study' &&
+                setting.key !== 'ai_moderation_config'
+            )
             .map((setting) => {
             const draft = draftValues[setting.key] ?? setting.value;
             const boolDraft = isBooleanSetting(draft) ? draft : null;
@@ -629,6 +756,220 @@ export const AdminSettingsPage: React.FC = () => {
                   <Save className="h-3.5 w-3.5" />
                 )}
                 <span>{savingSpotlight ? 'Saving...' : 'Save Spotlight'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* AI Content Moderation & Thresholds Configuration Card */}
+          <div className="rounded-2xl border border-surface-border bg-surface-white p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-surface-border pb-4">
+              <div className="flex items-start gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-ice text-brand-royal shrink-0">
+                  <ShieldCheck className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-semibold text-typography-navy">
+                    AI Content Moderation &amp; Thresholds
+                  </h2>
+                  <p className="text-xs text-typography-slate mt-0.5">
+                    Server-side Groq evaluation for submitted ideas, comments, and profile fields (private direct messages are never automatically inspected; permanent bans always require human admin confirmation).
+                  </p>
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-2 cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  checked={aiModConfig.enabled}
+                  onChange={(e) =>
+                    setAiModConfig((prev) => ({ ...prev, enabled: e.target.checked }))
+                  }
+                  className="h-4 w-4 rounded border-surface-border text-brand-royal focus:ring-brand-royal"
+                />
+                <span className="text-xs font-semibold text-typography-navy">
+                  {aiModConfig.enabled ? 'Enabled' : 'Disabled'}
+                </span>
+              </label>
+            </div>
+
+            <div className="flex flex-wrap gap-4">
+              {(
+                [
+                  ['evaluate_ideas', 'Evaluate Ideas'],
+                  ['evaluate_comments', 'Evaluate Comments'],
+                  ['evaluate_profiles', 'Evaluate Profiles'],
+                ] as const
+              ).map(([field, label]) => (
+                <label key={field} className="inline-flex items-center gap-2 text-xs text-typography-navy cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={aiModConfig[field]}
+                    onChange={(e) =>
+                      setAiModConfig((prev) => ({
+                        ...prev,
+                        [field]: e.target.checked,
+                      }))
+                    }
+                    className="h-4 w-4 rounded border-surface-border text-brand-royal focus:ring-brand-royal"
+                  />
+                  <span className="font-medium">{label}</span>
+                </label>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div>
+                <label className="block text-[11px] font-semibold text-typography-navy mb-1">
+                  Pending Review Confidence (0.1–1.0)
+                </label>
+                <input
+                  type="number"
+                  step="0.05"
+                  min="0.1"
+                  max="1"
+                  value={aiModConfig.pending_review_confidence}
+                  onChange={(e) =>
+                    setAiModConfig((prev) => ({
+                      ...prev,
+                      pending_review_confidence: Number(e.target.value) || 0.55,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-surface-border bg-surface-soft px-3 py-2 text-xs text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-typography-navy mb-1">
+                  Warning Confidence (0.1–1.0)
+                </label>
+                <input
+                  type="number"
+                  step="0.05"
+                  min="0.1"
+                  max="1"
+                  value={aiModConfig.warn_confidence}
+                  onChange={(e) =>
+                    setAiModConfig((prev) => ({
+                      ...prev,
+                      warn_confidence: Number(e.target.value) || 0.75,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-surface-border bg-surface-soft px-3 py-2 text-xs text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-typography-navy mb-1">
+                  Auto-Suspend Confidence (0.1–1.0)
+                </label>
+                <input
+                  type="number"
+                  step="0.05"
+                  min="0.1"
+                  max="1"
+                  value={aiModConfig.suspend_confidence}
+                  onChange={(e) =>
+                    setAiModConfig((prev) => ({
+                      ...prev,
+                      suspend_confidence: Number(e.target.value) || 0.9,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-surface-border bg-surface-soft px-3 py-2 text-xs text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-typography-navy mb-1">
+                  Auto-Suspend Duration (hours)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="720"
+                  value={aiModConfig.auto_suspend_hours}
+                  onChange={(e) =>
+                    setAiModConfig((prev) => ({
+                      ...prev,
+                      auto_suspend_hours: Number(e.target.value) || 72,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-surface-border bg-surface-soft px-3 py-2 text-xs text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-typography-navy mb-1">
+                  Warnings Before Auto-Suspend
+                </label>
+                <input
+                  type="number"
+                  min="2"
+                  max="10"
+                  value={aiModConfig.warn_threshold_for_auto_suspend}
+                  onChange={(e) =>
+                    setAiModConfig((prev) => ({
+                      ...prev,
+                      warn_threshold_for_auto_suspend: Number(e.target.value) || 3,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-surface-border bg-surface-soft px-3 py-2 text-xs text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-typography-navy mb-1">
+                  Uncertain Downgrade Floor
+                </label>
+                <input
+                  type="number"
+                  step="0.05"
+                  min="0.1"
+                  max="1"
+                  value={aiModConfig.uncertain_confidence_floor}
+                  onChange={(e) =>
+                    setAiModConfig((prev) => ({
+                      ...prev,
+                      uncertain_confidence_floor: Number(e.target.value) || 0.45,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-surface-border bg-surface-soft px-3 py-2 text-xs text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-3">
+                <label className="block text-[11px] font-semibold text-typography-navy mb-1">
+                  Allowlisted Test Fixture Usernames (comma-separated)
+                </label>
+                <input
+                  type="text"
+                  value={fixtureUsernamesInput}
+                  onChange={(e) => setFixtureUsernamesInput(e.target.value)}
+                  placeholder="Leave empty in normal production; add only dedicated synthetic test usernames"
+                  className="w-full rounded-xl border border-surface-border bg-surface-soft px-3.5 py-2 text-xs text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
+              <input
+                type="text"
+                value={aiModReason}
+                onChange={(e) => setAiModReason(e.target.value)}
+                placeholder="Optional audit note for moderation threshold update..."
+                className="flex-1 rounded-xl border border-surface-border bg-surface-soft px-3.5 py-2 text-xs text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => void handleSaveAiModConfig()}
+                disabled={savingAiMod}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-royal px-5 py-2 text-xs font-semibold text-white hover:bg-brand-deep transition-colors disabled:opacity-60"
+              >
+                {savingAiMod ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
+                <span>{savingAiMod ? 'Saving...' : 'Save Moderation Config'}</span>
               </button>
             </div>
           </div>

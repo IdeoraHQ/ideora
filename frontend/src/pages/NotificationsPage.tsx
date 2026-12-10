@@ -16,13 +16,19 @@ import {
   Filter,
   Check,
   ShieldAlert,
+  ShieldCheck,
+  Scale,
+  Loader2,
+  Send,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import {
   fetchUserNotifications,
   markNotificationAsRead,
   markAllNotificationsAsRead,
+  submitModerationAppeal,
 } from '@/services/api';
+import { supabase } from '@/services/supabase/client';
 import type { NotificationItem, NotificationType } from '@/types';
 import { cn } from '@/utils/cn';
 
@@ -36,6 +42,15 @@ export const NotificationsPage: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [warningEventIds, setWarningEventIds] = useState<string[]>([]);
+  const [appealingNotifId, setAppealingNotifId] = useState<string | null>(null);
+  const [appealText, setAppealText] = useState('');
+  const [submittingAppeal, setSubmittingAppeal] = useState(false);
+  const [appealNotice, setAppealNotice] = useState<{
+    notifId: string;
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   // Load user notifications
   const loadNotifications = useCallback(async (showRefreshing = false) => {
@@ -48,6 +63,20 @@ export const NotificationsPage: React.FC = () => {
         setErrorMessage(error.message || 'Failed to load notifications.');
       } else {
         setNotifications(data || []);
+      }
+
+      // Load user's own non-allow AI moderation events (RLS-restricted to user) for warning appeals
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: evData } = await (supabase.from('ai_moderation_events' as any) as any)
+        .select('id')
+        .order('created_at', { ascending: false })
+        .limit(10);
+      if (Array.isArray(evData)) {
+        setWarningEventIds(
+          evData
+            .map((row: { id?: string }) => row?.id)
+            .filter((id): id is string => typeof id === 'string')
+        );
       }
     } catch (err) {
       setErrorMessage((err as Error).message || 'Failed to connect to notifications service.');
@@ -139,6 +168,25 @@ export const NotificationsPage: React.FC = () => {
 
     if (notif.type === 'account_review') {
       navigate(profile?.role === 'admin' ? '/admin/users?tab=reviews' : '/notifications');
+      return;
+    }
+
+    if (notif.type === 'moderation_appeal') {
+      navigate(profile?.role === 'admin' ? '/admin/reports?tab=appeals' : '/notifications');
+      return;
+    }
+
+    if (notif.type === 'moderation_warning') {
+      setAppealingNotifId((prev) => (prev === notif.id ? null : notif.id));
+      return;
+    }
+
+    if (notif.type === 'idea_moderation') {
+      if (notif.idea?.slug && !notif.title.toLowerCase().includes('removed')) {
+        navigate(`/ideas/${notif.idea.slug}`);
+      } else {
+        setAppealingNotifId((prev) => (prev === notif.id ? null : notif.id));
+      }
       return;
     }
 
@@ -242,6 +290,27 @@ export const NotificationsPage: React.FC = () => {
           bg: 'bg-amber-50 text-amber-700 border-amber-200',
           badgeText: 'Account Review',
           actionText: profile?.role === 'admin' ? 'Review Appeal' : 'View Status',
+        };
+      case 'idea_moderation':
+        return {
+          icon: ShieldCheck,
+          bg: 'bg-brand-ice text-brand-royal border-brand-pale',
+          badgeText: 'Idea Moderation',
+          actionText: 'Inspect Decision',
+        };
+      case 'moderation_warning':
+        return {
+          icon: ShieldAlert,
+          bg: 'bg-amber-50 text-amber-700 border-amber-200',
+          badgeText: 'Safety Warning',
+          actionText: 'Review / Appeal',
+        };
+      case 'moderation_appeal':
+        return {
+          icon: Scale,
+          bg: 'bg-brand-ice text-brand-royal border-brand-pale',
+          badgeText: 'Moderation Appeal',
+          actionText: profile?.role === 'admin' ? 'Open Appeals' : 'View Outcome',
         };
       default:
         return {
@@ -559,6 +628,108 @@ export const NotificationsPage: React.FC = () => {
                         </span>
                       </div>
                     )}
+
+                    {/* Appeal Feedback & Inline Appeal Composer for Moderation Decisions */}
+                    {appealNotice?.notifId === notif.id && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className={cn(
+                          'mt-2 rounded-xl border px-3 py-2 text-xs font-medium',
+                          appealNotice.type === 'success'
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                            : 'border-functional-error/30 bg-functional-error-light text-functional-error'
+                        )}
+                      >
+                        {appealNotice.message}
+                      </div>
+                    )}
+
+                    {appealingNotifId === notif.id && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="mt-3 rounded-xl border border-brand-pale bg-surface-soft p-3.5 space-y-2.5 cursor-default"
+                      >
+                        <p className="text-xs font-semibold text-typography-navy">
+                          Appeal Moderation Decision
+                        </p>
+                        <textarea
+                          rows={3}
+                          value={appealText}
+                          onChange={(e) => setAppealText(e.target.value)}
+                          placeholder="Explain why this moderation decision or warning should be reviewed (minimum 20 characters)..."
+                          className="w-full rounded-xl border border-surface-border bg-surface-white p-2.5 text-xs text-typography-navy focus:border-brand-royal focus:outline-none"
+                        />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={submittingAppeal}
+                            onClick={async () => {
+                              setSubmittingAppeal(true);
+                              setAppealNotice(null);
+                              const latestEventId = warningEventIds[0] ?? null;
+                              const appealTargetType =
+                                notif.type === 'moderation_warning'
+                                  ? latestEventId
+                                    ? 'warning'
+                                    : notif.idea_id
+                                      ? 'idea'
+                                      : 'profile'
+                                  : notif.idea_id
+                                    ? 'idea'
+                                    : 'profile';
+                              const appealTargetId =
+                                appealTargetType === 'warning' && latestEventId
+                                  ? latestEventId
+                                  : appealTargetType === 'idea' && notif.idea_id
+                                    ? notif.idea_id
+                                    : profile?.id || notif.recipient_id;
+
+                              const { error: appErr } = await submitModerationAppeal({
+                                targetType: appealTargetType,
+                                targetId: appealTargetId,
+                                appealReason: appealText,
+                                moderationEventId: latestEventId,
+                              });
+                              setSubmittingAppeal(false);
+                              if (appErr) {
+                                setAppealNotice({
+                                  notifId: notif.id,
+                                  type: 'error',
+                                  message: appErr.message,
+                                });
+                                return;
+                              }
+                              setAppealText('');
+                              setAppealingNotifId(null);
+                              setAppealNotice({
+                                notifId: notif.id,
+                                type: 'success',
+                                message:
+                                  'Your moderation appeal was submitted for administrator review.',
+                              });
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-royal px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
+                          >
+                            {submittingAppeal ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Send className="h-3.5 w-3.5" />
+                            )}
+                            <span>{submittingAppeal ? 'Submitting...' : 'Submit Appeal'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAppealingNotifId(null);
+                              setAppealText('');
+                            }}
+                            className="rounded-xl border border-surface-border bg-surface-white px-3 py-1.5 text-xs font-semibold text-typography-slate"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -590,17 +761,37 @@ export const NotificationsPage: React.FC = () => {
                   </div>
 
                   {/* Primary Target Destination Link Button */}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void handleNavigateDestination(notif);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-xl bg-brand-ice border border-brand-royal/20 px-3 py-1.5 text-xs font-semibold text-brand-royal hover:bg-brand-pale/50 transition-colors"
-                  >
-                    <span>{visual.actionText}</span>
-                    <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(notif.type === 'moderation_warning' ||
+                      (notif.type === 'idea_moderation' &&
+                        !notif.title.toLowerCase().includes('approved'))) && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setAppealText('');
+                          setAppealingNotifId((prev) =>
+                            prev === notif.id ? null : notif.id
+                          );
+                        }}
+                        className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition-colors"
+                      >
+                        <Scale className="h-3.5 w-3.5" />
+                        <span>Appeal Decision</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleNavigateDestination(notif);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl bg-brand-ice border border-brand-royal/20 px-3 py-1.5 text-xs font-semibold text-brand-royal hover:bg-brand-pale/50 transition-colors"
+                    >
+                      <span>{visual.actionText}</span>
+                      <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    </button>
+                  </div>
                 </div>
               </div>
             );

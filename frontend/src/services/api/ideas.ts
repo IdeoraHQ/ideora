@@ -1,5 +1,6 @@
 import { supabase } from '@/services/supabase/client';
 import { recordFeedbackEngagement } from '@/services/api/feedback';
+import { evaluateContentModeration } from '@/services/api/moderation';
 import { sanitizePostgrestSearch } from '@/utils/url';
 import type {
   Database,
@@ -259,9 +260,24 @@ export async function createIdea(
       if (rolesError) throw rolesError;
     }
 
+    let finalIdea = idea;
+    if (finalIdea.status !== 'draft') {
+      const modRes = await evaluateContentModeration('idea', finalIdea.id);
+      if (modRes?.evaluated && modRes.appliedAction !== 'allow') {
+        const { data: refreshed } = await supabase
+          .from('ideas')
+          .select('*')
+          .eq('id', finalIdea.id)
+          .maybeSingle();
+        if (refreshed) {
+          finalIdea = refreshed;
+        }
+      }
+    }
+
     invalidateIdeasCache();
     void recordFeedbackEngagement('meaningful_action', 0, 'publish_idea');
-    return { data: idea, error: null };
+    return { data: finalIdea, error: null };
   } catch (err) {
     return { data: null, error: err as Error };
   }
@@ -283,8 +299,24 @@ export async function updateIdeaStatus(
       .single();
 
     if (error) throw error;
+
+    let finalData = data;
+    if (finalData.status !== 'draft') {
+      const modRes = await evaluateContentModeration('idea', finalData.id);
+      if (modRes?.evaluated && modRes.appliedAction !== 'allow') {
+        const { data: refreshed } = await supabase
+          .from('ideas')
+          .select('*')
+          .eq('id', finalData.id)
+          .maybeSingle();
+        if (refreshed) {
+          finalData = refreshed;
+        }
+      }
+    }
+
     invalidateIdeasCache();
-    return { data, error: null };
+    return { data: finalData, error: null };
   } catch (err) {
     return { data: null, error: err as Error };
   }
@@ -347,8 +379,23 @@ export async function updateIdea(
         .eq('idea_id', ideaId);
     }
 
+    let finalData = data;
+    if (finalData.status !== 'draft') {
+      const modRes = await evaluateContentModeration('idea', finalData.id);
+      if (modRes?.evaluated && modRes.appliedAction !== 'allow') {
+        const { data: refreshed } = await supabase
+          .from('ideas')
+          .select('*')
+          .eq('id', finalData.id)
+          .maybeSingle();
+        if (refreshed) {
+          finalData = refreshed;
+        }
+      }
+    }
+
     invalidateIdeasCache();
-    return { data, error: null };
+    return { data: finalData, error: null };
   } catch (err) {
     return { data: null, error: err as Error };
   }
@@ -616,7 +663,24 @@ export async function createIdeaComment(
       .single();
 
     if (error) throw error;
-    return { data: data as unknown as IdeaComment, error: null };
+
+    let finalComment = data as unknown as IdeaComment;
+    const modRes = await evaluateContentModeration('comment', finalComment.id);
+    if (modRes?.evaluated && modRes.appliedAction !== 'allow') {
+      const { data: refreshed } = await supabase
+        .from('idea_comments')
+        .select(`
+          *,
+          author:profiles(*)
+        `)
+        .eq('id', finalComment.id)
+        .maybeSingle();
+      if (refreshed) {
+        finalComment = refreshed as unknown as IdeaComment;
+      }
+    }
+
+    return { data: finalComment, error: null };
   } catch (err) {
     return { data: null, error: err as Error };
   }
