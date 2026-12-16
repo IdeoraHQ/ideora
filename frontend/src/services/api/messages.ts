@@ -13,6 +13,9 @@ const CONVERSATION_SELECT_MULTI = `
     role_id,
     request_type,
     purpose,
+    requester_id,
+    recipient_id,
+    created_at,
     role:idea_roles_needed(id, role_title, category, spots_available)
   ),
   collaboration_requests:collaboration_requests!collaboration_requests_conversation_id_fkey(
@@ -23,6 +26,8 @@ const CONVERSATION_SELECT_MULTI = `
     request_type,
     purpose,
     idea_id,
+    requester_id,
+    recipient_id,
     created_at,
     idea:ideas(id, title, slug, summary, category, status),
     role:idea_roles_needed(id, role_title, category, spots_available)
@@ -41,6 +46,9 @@ const CONVERSATION_SELECT_LEGACY = `
     role_id,
     request_type,
     purpose,
+    requester_id,
+    recipient_id,
+    created_at,
     role:idea_roles_needed(id, role_title, category, spots_available)
   )
 `;
@@ -63,7 +71,9 @@ export function getConversationCollaborations(
         request_type: conv.collaboration_request.request_type,
         purpose: conv.collaboration_request.purpose,
         idea_id: conv.idea_id ?? conv.idea?.id ?? null,
-        created_at: conv.created_at,
+        requester_id: conv.collaboration_request.requester_id ?? conv.requester_id,
+        recipient_id: conv.collaboration_request.recipient_id ?? conv.creator_id,
+        created_at: conv.collaboration_request.created_at ?? conv.created_at,
         idea: conv.idea ?? null,
         role: conv.collaboration_request.role ?? null,
       });

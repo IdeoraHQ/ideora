@@ -26,7 +26,12 @@ export type EmailEventType =
   | 'new_comment'
   | 'idea_upvoted'
   | 'feedback_updated'
-  | 'platform_announcement';
+  | 'platform_announcement'
+  | 'admin_direct_message'
+  | 'pending_request_reminder'
+  | 'stale_request_followup'
+  | 'profile_completion_nudge'
+  | 'draft_idea_reminder';
 
 export interface OutboxEmailRecord {
   id: string;
@@ -112,6 +117,17 @@ interface LayoutSpec {
   ctaUrl?: string;
   secondaryNote?: string;
   footerNote: string;
+  unsubscribeUrl?: string;
+}
+
+function splitBodyIntoParagraphs(raw: string, fallback: string): string[] {
+  const normalized = raw.replace(/\r\n/g, '\n').trim();
+  if (!normalized) return [fallback];
+  const parts = normalized
+    .split(/\n\s*\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return parts.length > 0 ? parts : [fallback];
 }
 
 const BADGE_COLORS: Record<
@@ -230,6 +246,11 @@ function renderBrandedLayout(
               <p style="margin:0;font-size:12px;line-height:1.5;color:#94A3B8;">
                 Ideora — Where unfinished ideas meet the people who build them.
                 <a href="${escapeHtml(settingsUrl)}" style="color:#2563EB;text-decoration:underline;margin-left:6px;">Notification settings</a>
+                ${
+                  spec.unsubscribeUrl
+                    ? `<a href="${escapeHtml(spec.unsubscribeUrl)}" style="color:#2563EB;text-decoration:underline;margin-left:10px;">Unsubscribe from announcements</a>`
+                    : ''
+                }
               </p>
             </td>
           </tr>
@@ -260,6 +281,9 @@ function renderBrandedLayout(
     textLines.push('', spec.secondaryNote);
   }
   textLines.push('', '---', spec.footerNote, `Manage notification settings: ${settingsUrl}`);
+  if (spec.unsubscribeUrl) {
+    textLines.push(`Unsubscribe from announcement emails: ${spec.unsubscribeUrl}`);
+  }
 
   return {
     subject,
@@ -270,7 +294,8 @@ function renderBrandedLayout(
 
 export function renderOutboxEmail(
   item: OutboxEmailRecord,
-  appBaseUrl = 'https://ideorahq.top'
+  appBaseUrl = 'https://ideorahq.top',
+  options?: { unsubscribeUrl?: string }
 ): RenderedEmailContent {
   const payload = item.template_payload || {};
   const recipientName = asString(payload.recipient_name || payload.full_name, 'Builder');
@@ -914,18 +939,177 @@ export function renderOutboxEmail(
       });
     }
 
+    case 'pending_request_reminder': {
+      const reqName = asString(payload.requester_name, 'A builder');
+      const reqHandle = asString(payload.requester_username);
+      const reqDisplay = reqHandle ? `${reqName} (@${reqHandle})` : reqName;
+      const roleTitle = asString(payload.role_title, 'Collaborator');
+      const tier = asString(payload.escalation_tier, '48h');
+      const daysWaiting = asPositiveInt(payload.days_waiting, tier === '7d' ? 7 : 2);
+      const isSevenDay = tier === '7d';
+      const subject = ideaTitle
+        ? `${isSevenDay ? 'Reminder: ' : ''}${reqName} is waiting for a reply on "${ideaTitle}"`
+        : `${reqName} is waiting on your collaboration request on Ideora`;
+
+      const details: Array<{ label: string; value: string }> = [
+        { label: 'Applicant', value: reqDisplay },
+        { label: 'Requested Role', value: roleTitle },
+        { label: 'Waiting Time', value: `${daysWaiting} day${daysWaiting === 1 ? '' : 's'}` },
+      ];
+      if (ideaTitle) {
+        details.unshift({ label: 'Idea', value: ideaTitle });
+      }
+
+      return renderBrandedLayout(subject, appBaseUrl, {
+        badgeLabel: isSevenDay ? '7-Day Reminder' : 'Pending Request',
+        badgeTone: isSevenDay ? 'warning' : 'brand',
+        heading: isSevenDay
+          ? 'Collaboration Request Waiting 7+ Days'
+          : 'You Have a Pending Collaboration Request',
+        greeting: `Hi ${recipientName},`,
+        paragraphs: [
+          `${reqDisplay} requested to collaborate with you ${daysWaiting} day${
+            daysWaiting === 1 ? '' : 's'
+          } ago and is still awaiting a decision.`,
+          'Quickly accept, decline, or message them from your Ideora Dashboard so momentum stays strong.',
+        ],
+        details,
+        ctaLabel: 'Review Request',
+        ctaUrl: buildAppUrl(appBaseUrl, asString(payload.action_path, '/dashboard?tab=incoming')),
+        footerNote:
+          'You are receiving this reminder because collaboration request emails are enabled in your Settings.',
+      });
+    }
+
+    case 'stale_request_followup': {
+      const roleTitle = asString(payload.role_title, 'Collaborator');
+      const daysWaiting = asPositiveInt(payload.days_waiting, 14);
+      const subject = ideaTitle
+        ? `Your application for "${ideaTitle}" has been pending ${daysWaiting} days`
+        : `Your collaboration request on Ideora has been pending ${daysWaiting} days`;
+
+      const details: Array<{ label: string; value: string }> = [
+        { label: 'Role', value: roleTitle },
+        { label: 'Time Pending', value: `${daysWaiting} days` },
+      ];
+      if (ideaTitle) {
+        details.unshift({ label: 'Idea', value: ideaTitle });
+      }
+
+      const exploreUrl = buildAppUrl(appBaseUrl, asString(payload.explore_path, '/match'));
+      return renderBrandedLayout(subject, appBaseUrl, {
+        badgeLabel: 'Application Update',
+        badgeTone: 'brand',
+        heading: 'Follow Up or Explore New Projects',
+        greeting: `Hi ${recipientName},`,
+        paragraphs: [
+          `Your collaboration request has been awaiting a reply for ${daysWaiting} days.`,
+          'You can send a polite follow-up in Messages, withdraw the request if your plans changed, or discover active teams matched to your skills on Ideora Match.',
+        ],
+        details,
+        ctaLabel: 'Manage Application',
+        ctaUrl: buildAppUrl(appBaseUrl, asString(payload.action_path, '/dashboard?tab=sent')),
+        secondaryNote: `Looking for faster-moving builds? Check Ideora Match at ${exploreUrl}.`,
+        footerNote:
+          'You can adjust collaboration update email preferences anytime in Settings.',
+      });
+    }
+
+    case 'profile_completion_nudge': {
+      const missingItems: string[] = [];
+      if (asBoolean(payload.missing_bio, true)) missingItems.push('Short Bio');
+      if (asBoolean(payload.missing_skills, true)) missingItems.push('Skills');
+      if (asBoolean(payload.missing_roles, true)) missingItems.push('Preferred Roles');
+      const subject = 'Finish your Ideora builder profile to unlock better matches';
+
+      return renderBrandedLayout(subject, appBaseUrl, {
+        badgeLabel: 'Complete Profile',
+        badgeTone: 'brand',
+        heading: 'Complete Your Builder Profile',
+        greeting: `Hi ${recipientName},`,
+        paragraphs: [
+          'Founders and collaborators check your bio and skills before accepting collaboration requests — and Ideora Match uses them to recommend relevant projects.',
+          'Take two minutes to add your background so teams can find and trust you faster.',
+        ],
+        details:
+          missingItems.length > 0
+            ? [{ label: 'Recommended Additions', value: missingItems.join(', ') }]
+            : undefined,
+        ctaLabel: 'Complete Your Profile',
+        ctaUrl: buildAppUrl(appBaseUrl, asString(payload.action_path, '/settings')),
+        footerNote:
+          'You are receiving this onboarding tip because announcement emails are enabled in your Settings.',
+        unsubscribeUrl: options?.unsubscribeUrl,
+      });
+    }
+
+    case 'draft_idea_reminder': {
+      const subject = ideaTitle
+        ? `Finish & publish your draft "${ideaTitle}" on Ideora`
+        : 'Your saved draft idea is waiting on Ideora';
+      return renderBrandedLayout(subject, appBaseUrl, {
+        badgeLabel: 'Saved Draft',
+        badgeTone: 'brand',
+        heading: 'Ready to Publish Your Idea Draft?',
+        greeting: `Hi ${recipientName},`,
+        paragraphs: [
+          ideaTitle
+            ? `Your draft idea "${ideaTitle}" is saved safely in your workspace and ready whenever you want to invite collaborators.`
+            : 'You have an unpublished idea draft waiting in your Ideora workspace.',
+          'Publishing makes your concept discoverable to engineers, designers, and co-founders looking to build.',
+        ],
+        ctaLabel: 'Finish & Publish Idea',
+        ctaUrl: buildAppUrl(appBaseUrl, asString(payload.action_path, '/dashboard?tab=ideas')),
+        footerNote:
+          'You can adjust idea activity email preferences anytime in Settings.',
+      });
+    }
+
+    case 'admin_direct_message': {
+      const subject = asString(payload.title, 'Message from the Ideora Team');
+      const isEssential =
+        asString(payload.communication_class) === 'essential_account' ||
+        item.category === 'lifecycle';
+      const bodyParagraphs = splitBodyIntoParagraphs(
+        asString(payload.message_body, asString(payload.summary_line)),
+        'Please check your Ideora notifications for details from the team.'
+      );
+      const ctaLabel = asString(payload.cta_label, 'Open Notifications');
+      const actionPath = asString(payload.action_path, '/notifications');
+      return renderBrandedLayout(subject, appBaseUrl, {
+        badgeLabel: isEssential ? 'Account Notice' : 'Direct Notice',
+        badgeTone: isEssential ? 'warning' : 'brand',
+        heading: subject,
+        greeting: `Hi ${recipientName},`,
+        paragraphs: bodyParagraphs,
+        ctaLabel,
+        ctaUrl: buildAppUrl(appBaseUrl, actionPath),
+        footerNote: isEssential
+          ? 'This is an essential account communication sent by an Ideora administrator.'
+          : 'You are receiving this message because platform announcement & admin notice emails are enabled in your Settings.',
+        unsubscribeUrl: !isEssential ? options?.unsubscribeUrl : undefined,
+      });
+    }
+
     case 'platform_announcement':
     default: {
       const subject = asString(payload.title, 'Update from Ideora');
+      const bodyParagraphs = splitBodyIntoParagraphs(
+        asString(payload.message_body, asString(payload.summary_line)),
+        'Check your Ideora workspace for the latest updates.'
+      );
+      const ctaLabel = asString(payload.cta_label, 'Open Ideora');
+      const actionPath = asString(payload.action_path, '/dashboard');
       return renderBrandedLayout(subject, appBaseUrl, {
         badgeLabel: 'Platform Update',
         badgeTone: 'brand',
         heading: subject,
         greeting: `Hi ${recipientName},`,
-        paragraphs: [asString(payload.summary_line, 'Check your Ideora workspace for the latest updates.')],
-        ctaLabel: 'Open Ideora',
-        ctaUrl: buildAppUrl(appBaseUrl, asString(payload.action_path, '/dashboard')),
-        footerNote: 'You can adjust email notification preferences anytime in Settings.',
+        paragraphs: bodyParagraphs,
+        ctaLabel,
+        ctaUrl: buildAppUrl(appBaseUrl, actionPath),
+        footerNote: 'You are receiving this announcement because Platform Announcements emails are enabled in your Settings.',
+        unsubscribeUrl: item.category === 'activity' ? options?.unsubscribeUrl : undefined,
       });
     }
   }

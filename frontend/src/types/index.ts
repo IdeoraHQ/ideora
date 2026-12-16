@@ -95,7 +95,16 @@ export type NotificationItem = Database['public']['Tables']['notifications']['Ro
 // Domain models for Direct Messaging
 export type ConversationLinkedRequest = Pick<
   Database['public']['Tables']['collaboration_requests']['Row'],
-  'id' | 'status' | 'message' | 'role_id' | 'request_type' | 'purpose' | 'idea_id' | 'created_at'
+  | 'id'
+  | 'status'
+  | 'message'
+  | 'role_id'
+  | 'request_type'
+  | 'purpose'
+  | 'idea_id'
+  | 'created_at'
+  | 'requester_id'
+  | 'recipient_id'
 > & {
   idea?: Pick<
     Database['public']['Tables']['ideas']['Row'],
@@ -113,7 +122,15 @@ export type Conversation = Database['public']['Tables']['conversations']['Row'] 
   requester?: UserProfile;
   collaboration_request?: Pick<
     Database['public']['Tables']['collaboration_requests']['Row'],
-    'id' | 'status' | 'message' | 'role_id' | 'request_type' | 'purpose'
+    | 'id'
+    | 'status'
+    | 'message'
+    | 'role_id'
+    | 'request_type'
+    | 'purpose'
+    | 'requester_id'
+    | 'recipient_id'
+    | 'created_at'
   > & {
     role?: IdeaRoleNeeded | null;
   } | null;
@@ -307,5 +324,141 @@ export interface AdminModerationAppealItem {
   admin_notes: string | null;
   reviewed_by: string | null;
   reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface AdminCommunicationsConfig {
+  full_community_broadcast_enabled: boolean;
+  max_controlled_broadcast_recipients: number;
+}
+
+export interface ActivationNudgesConfig {
+  enabled: boolean;
+  pending_request_48h_enabled: boolean;
+  pending_request_7d_enabled: boolean;
+  stale_request_14d_enabled: boolean;
+  profile_nudge_enabled: boolean;
+  draft_reminder_enabled: boolean;
+  max_per_category_per_run: number;
+}
+
+export interface ActivationNudgesPreviewResult {
+  dry_run: boolean;
+  enabled: boolean;
+  pending_48h_count: number;
+  pending_7d_count: number;
+  stale_14d_count: number;
+  profile_nudge_count: number;
+  draft_reminder_count: number;
+  total_count: number;
+}
+
+export type AdminCommunicationMode = 'direct' | 'broadcast';
+export type AdminCommunicationClass = 'essential_account' | 'optional_announcement';
+export type AdminCommunicationChannel = 'email' | 'in_app' | 'both';
+export type AdminAudienceSegment =
+  | 'selected_users'
+  | 'all_eligible'
+  | 'founders'
+  | 'collaborators'
+  | 'active_users';
+export type AdminCommunicationStatus = 'draft' | 'sent' | 'cancelled';
+
+export interface AdminRecipientSearchResult {
+  user_id: string;
+  username: string;
+  full_name: string;
+  avatar_url: string | null;
+  role: Database['public']['Enums']['user_role'];
+  email: string | null;
+  email_confirmed: boolean;
+  effective_account_status: string;
+  notify_platform_announcements: boolean;
+  email_platform_announcements: boolean;
+}
+
+export interface AdminAudienceEstimate {
+  total_candidates: number;
+  eligible_in_app_count: number;
+  eligible_email_count: number;
+  deliverable_recipient_count: number;
+  skipped_inactive_count: number;
+  skipped_unconfirmed_email_count: number;
+  skipped_preference_count: number;
+  full_community_broadcast_enabled: boolean;
+  max_controlled_broadcast_recipients: number;
+  is_allowed_by_rollout_guard: boolean;
+}
+
+export interface AdminCommunicationItem {
+  id: string;
+  mode: AdminCommunicationMode;
+  communication_class: AdminCommunicationClass;
+  channel: AdminCommunicationChannel;
+  target_user_id: string | null;
+  target_username: string | null;
+  target_full_name: string | null;
+  audience_segment: AdminAudienceSegment | null;
+  selected_user_ids: string[];
+  subject: string;
+  body: string;
+  cta_label: string | null;
+  cta_path: string | null;
+  status: AdminCommunicationStatus;
+  targeted_count: number;
+  in_app_sent_count: number;
+  email_queued_count: number;
+  skipped_count: number;
+  email_pending_count: number;
+  email_sent_count: number;
+  email_delivered_count: number;
+  email_opened_count: number;
+  email_failed_count: number;
+  created_by: string | null;
+  sent_by: string | null;
+  sender_username: string | null;
+  sender_full_name: string | null;
+  sent_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminCommunicationSendResult {
+  already_sent: boolean;
+  communication_id: string;
+  status: AdminCommunicationStatus;
+  mode: AdminCommunicationMode;
+  communication_class: AdminCommunicationClass;
+  channel: AdminCommunicationChannel;
+  targeted_count: number;
+  in_app_sent_count: number;
+  email_queued_count: number;
+  skipped_count: number;
+  sent_at: string;
+}
+
+export interface AdminCommunicationRecipientDelivery {
+  id: string;
+  recipient_user_id: string;
+  username: string;
+  full_name: string;
+  recipient_email: string | null;
+  in_app_status: 'not_requested' | 'delivered' | 'skipped_preference' | 'skipped_inactive';
+  in_app_read: boolean;
+  email_enqueue_status:
+    | 'not_requested'
+    | 'queued'
+    | 'skipped_preference'
+    | 'skipped_unconfirmed'
+    | 'skipped_inactive';
+  email_outbox_status: 'pending' | 'processing' | 'sent' | 'failed' | 'cancelled' | null;
+  provider_delivery_status: string | null;
+  provider_message_id: string | null;
+  attempt_count: number | null;
+  last_error: string | null;
+  sent_at: string | null;
+  delivered_at: string | null;
+  opened_at: string | null;
+  bounced_at: string | null;
   created_at: string;
 }

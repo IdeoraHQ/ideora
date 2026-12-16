@@ -15,6 +15,7 @@ import {
   Menu,
   X,
   Bot,
+  Mail,
   type LucideIcon,
 } from 'lucide-react';
 import { IdeoraLogo } from '@/components/IdeoraLogo';
@@ -57,6 +58,12 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     description: 'Accounts, roles and status',
     to: '/admin/users',
     icon: Users,
+  },
+  {
+    label: 'Communications',
+    description: 'Direct notices & broadcasts',
+    to: '/admin/communications',
+    icon: Mail,
   },
   {
     label: 'Idea moderation',

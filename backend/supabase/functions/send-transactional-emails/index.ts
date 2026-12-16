@@ -4,10 +4,12 @@ import {
   isAuthorizedWorkerRequest,
   parseRetryAfterHeader,
   runEmailOutboxWorker,
+  verifyStrictMfaAdminJwt,
   type CompleteOutboxInput,
   type ResendSendRequest,
   type ResendSendResponse,
 } from './worker.ts';
+import { deriveUnsubscribeSigningSecret } from './unsubscribe.ts';
 import type { OutboxEmailRecord } from './templates.ts';
 
 declare const Deno: {
@@ -15,7 +17,15 @@ declare const Deno: {
   serve: (handler: (req: Request) => Promise<Response> | Response) => void;
 };
 
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers':
+    'authorization, x-client-info, apikey, content-type, x-email-worker-secret',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
 const JSON_HEADERS = {
+  ...CORS_HEADERS,
   'Content-Type': 'application/json; charset=utf-8',
 };
 
@@ -72,6 +82,7 @@ async function sendEmailViaResend(
       subject: req.subject,
       html: req.html,
       text: req.text,
+      ...(req.headers && Object.keys(req.headers).length > 0 ? { headers: req.headers } : {}),
     }),
   });
 
@@ -103,30 +114,43 @@ async function sendEmailViaResend(
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { status: 200, headers: CORS_HEADERS });
+  }
+
   if (req.method !== 'POST') {
     return new Response(JSON.stringify({ error: 'Method not allowed' }), {
       status: 405,
-      headers: { ...JSON_HEADERS, Allow: 'POST' },
+      headers: { ...JSON_HEADERS, Allow: 'POST, OPTIONS' },
     });
   }
 
   try {
     const workerSecret = (Deno.env.get('EMAIL_WORKER_SECRET') || '').trim();
     const serviceRoleKey = getRequiredEnv('SUPABASE_SERVICE_ROLE_KEY');
+    const supabaseUrl = getRequiredEnv('SUPABASE_URL').replace(/\/+$/, '');
+    const anonKey = (Deno.env.get('SUPABASE_ANON_KEY') || '').trim();
 
-    if (
-      !isAuthorizedWorkerRequest(req.headers, {
-        workerSecret: workerSecret || undefined,
-        serviceRoleKey,
-      })
-    ) {
+    let authorized = isAuthorizedWorkerRequest(req.headers, {
+      workerSecret: workerSecret || undefined,
+      serviceRoleKey,
+    });
+
+    if (!authorized && anonKey) {
+      authorized = await verifyStrictMfaAdminJwt({
+        supabaseUrl,
+        anonKey,
+        authorizationHeader: req.headers.get('authorization'),
+      });
+    }
+
+    if (!authorized) {
       return new Response(JSON.stringify({ error: 'Unauthorized worker invocation' }), {
         status: 401,
         headers: JSON_HEADERS,
       });
     }
 
-    const supabaseUrl = getRequiredEnv('SUPABASE_URL').replace(/\/+$/, '');
     const resendApiKey = getRequiredEnv('RESEND_API_KEY');
     const fromEmail = (Deno.env.get('EMAIL_FROM') || DEFAULT_FROM_EMAIL).trim();
     const appBaseUrl = (Deno.env.get('APP_BASE_URL') || DEFAULT_APP_BASE_URL).trim();
@@ -159,6 +183,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
       staleLockSeconds,
       fromEmail,
       appBaseUrl,
+      unsubscribeSigningMaterial: deriveUnsubscribeSigningSecret(
+        Deno.env.get('UNSUBSCRIBE_SIGNING_SECRET'),
+        serviceRoleKey
+      ),
       claimBatch: async (limit, staleSecs) => {
         const rows = await postSupabaseRpc<OutboxEmailRecord[]>(
           supabaseUrl,

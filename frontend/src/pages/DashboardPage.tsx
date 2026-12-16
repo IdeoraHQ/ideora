@@ -43,8 +43,10 @@ import { RecentIdeas } from '@/components/dashboard/RecentIdeas';
 import { CollaborationRequests } from '@/components/dashboard/CollaborationRequests';
 import { ActiveCollaborations } from '@/components/dashboard/ActiveCollaborations';
 import { QuickActions } from '@/components/dashboard/QuickActions';
+import { ProfileCompletenessBanner } from '@/components/dashboard/ProfileCompletenessBanner';
 import { IdeaCard } from '@/features/ideas/components/IdeaCard';
 import { CustomSelect } from '@/components/common';
+import { getRequestPendingAge } from '@/utils/requestAge';
 
 const ideaStatusOptions = [
   { label: 'Seeking Collaborators', value: 'seeking_collaborators' },
@@ -215,6 +217,9 @@ export const DashboardPage: React.FC = () => {
         activeProjectsCount={activeProjectsCount}
         totalUpvotesCount={totalUpvotesCount}
       />
+
+      {/* 2B. Profile Completeness Checklist Banner (shown when incomplete) */}
+      <ProfileCompletenessBanner profile={profile} />
 
       {/* Sub-view Navigation Tabs (Overview vs Deep Workspace Managers) */}
       <div className="flex items-center gap-2 border-b border-surface-border pb-1 overflow-x-auto">
@@ -566,27 +571,46 @@ export const DashboardPage: React.FC = () => {
                       )}
                     </div>
 
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        req.status === 'accepted'
-                          ? 'bg-functional-success-light text-functional-success'
+                    <div className="flex flex-wrap items-center gap-2">
+                      {req.status === 'pending' && (() => {
+                        const age = getRequestPendingAge(req.created_at);
+                        if (age.tier === 'fresh') return null;
+                        const urgent = age.tier === 'escalated_7d' || age.tier === 'stale_14d';
+                        return (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                              urgent
+                                ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                : 'bg-brand-ice text-brand-royal border border-brand-pale'
+                            }`}
+                          >
+                            <Clock className="h-3 w-3" />
+                            {age.label}
+                          </span>
+                        );
+                      })()}
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                          req.status === 'accepted'
+                            ? 'bg-functional-success-light text-functional-success'
+                            : req.status === 'declined'
+                              ? 'bg-functional-error-light text-functional-error'
+                              : req.status === 'role_filled' || req.status === 'withdrawn'
+                                ? 'bg-surface-light text-typography-muted'
+                                : 'bg-functional-warning-light text-functional-warning'
+                        }`}
+                      >
+                        {req.status === 'accepted'
+                          ? 'Accepted'
                           : req.status === 'declined'
-                            ? 'bg-functional-error-light text-functional-error'
-                            : req.status === 'role_filled' || req.status === 'withdrawn'
-                              ? 'bg-surface-light text-typography-muted'
-                              : 'bg-functional-warning-light text-functional-warning'
-                      }`}
-                    >
-                      {req.status === 'accepted'
-                        ? 'Accepted'
-                        : req.status === 'declined'
-                          ? 'Declined'
-                          : req.status === 'role_filled'
-                            ? 'Role Filled'
-                            : req.status === 'withdrawn'
-                              ? 'Withdrawn'
-                              : 'Application Pending'}
-                    </span>
+                            ? 'Declined'
+                            : req.status === 'role_filled'
+                              ? 'Role Filled'
+                              : req.status === 'withdrawn'
+                                ? 'Withdrawn'
+                                : 'Application Pending'}
+                      </span>
+                    </div>
                   </div>
 
                   {req.skills_offered && req.skills_offered.length > 0 && (
@@ -779,6 +803,21 @@ export const DashboardPage: React.FC = () => {
                   <p className="rounded-xl bg-surface-soft p-3 text-xs text-typography-slate leading-relaxed">
                     {req.message}
                   </p>
+
+                  {req.status === 'pending' && getRequestPendingAge(req.created_at).tier === 'stale_14d' && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900">
+                      <span>
+                        Pending <strong>{getRequestPendingAge(req.created_at).daysPending}+ days</strong> with no response yet. You can follow up in Messages, withdraw this request, or explore faster-moving projects.
+                      </span>
+                      <Link
+                        to="/match"
+                        className="inline-flex items-center gap-1 font-semibold text-brand-royal hover:underline shrink-0"
+                      >
+                        <span>Explore Ideora Match</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

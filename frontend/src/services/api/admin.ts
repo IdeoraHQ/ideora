@@ -5,13 +5,23 @@ import type {
   AccountStatus,
   AdminAccountReviewRequestItem,
   AdminAiModerationEventItem,
+  AdminAudienceEstimate,
+  AdminAudienceSegment,
   AccountReviewRequest,
+  ActivationNudgesPreviewResult,
   AdminAuditLog,
+  AdminCommunicationChannel,
+  AdminCommunicationClass,
+  AdminCommunicationItem,
+  AdminCommunicationMode,
+  AdminCommunicationRecipientDelivery,
+  AdminCommunicationSendResult,
   AdminEmailEnqueueErrorItem,
   AdminEmailOutboxItem,
   AdminEmailOutboxSummary,
   AdminModerationAppealItem,
   AdminPlatformStats,
+  AdminRecipientSearchResult,
   ModerationAppealStatus,
   IdeaModerationHistoryItem,
   IdeaModerationStatus,
@@ -834,5 +844,236 @@ export async function adminResolveModerationAppeal(params: {
     return { error: null };
   } catch (err) {
     return { error: err as Error };
+  }
+}
+
+// ------------------------------------------------------------------------------
+// Admin Communications Center RPCs & Worker Trigger
+// ------------------------------------------------------------------------------
+export async function searchAdminCommunicationRecipients(
+  query: string,
+  limit = 15
+): Promise<{ data: AdminRecipientSearchResult[]; error: Error | null }> {
+  try {
+    const { data, error } = await supabase.rpc('admin_search_communication_recipients', {
+      p_query: query.trim(),
+      p_limit: limit,
+    });
+    if (error) throw error;
+    return {
+      data: (data as AdminRecipientSearchResult[] | null) || [],
+      error: null,
+    };
+  } catch (err) {
+    return { data: [], error: err as Error };
+  }
+}
+
+export async function estimateAdminCommunicationAudience(params: {
+  mode: AdminCommunicationMode;
+  communicationClass: AdminCommunicationClass;
+  channel: AdminCommunicationChannel;
+  audienceSegment?: AdminAudienceSegment | null;
+  targetUserId?: string | null;
+  selectedUserIds?: string[];
+}): Promise<{ data: AdminAudienceEstimate | null; error: Error | null }> {
+  try {
+    const { data, error } = await supabase.rpc('admin_estimate_communication_audience', {
+      p_mode: params.mode,
+      p_communication_class: params.communicationClass,
+      p_channel: params.channel,
+      p_audience_segment: params.audienceSegment ?? null,
+      p_target_user_id: params.targetUserId ?? null,
+      p_selected_user_ids: params.selectedUserIds ?? [],
+    });
+    if (error) throw error;
+    return { data: data as unknown as AdminAudienceEstimate, error: null };
+  } catch (err) {
+    return { data: null, error: err as Error };
+  }
+}
+
+export async function saveAdminCommunicationDraft(params: {
+  draftId?: string | null;
+  mode: AdminCommunicationMode;
+  communicationClass: AdminCommunicationClass;
+  channel: AdminCommunicationChannel;
+  targetUserId?: string | null;
+  audienceSegment?: AdminAudienceSegment | null;
+  selectedUserIds?: string[];
+  subject: string;
+  body: string;
+  ctaLabel?: string | null;
+  ctaPath?: string | null;
+}): Promise<{ data: AdminCommunicationItem | null; error: Error | null }> {
+  try {
+    const { data, error } = await supabase.rpc('admin_save_communication_draft', {
+      p_draft_id: params.draftId ?? null,
+      p_mode: params.mode,
+      p_communication_class: params.communicationClass,
+      p_channel: params.channel,
+      p_target_user_id: params.targetUserId ?? null,
+      p_audience_segment: params.audienceSegment ?? null,
+      p_selected_user_ids: params.selectedUserIds ?? [],
+      p_subject: params.subject,
+      p_body: params.body,
+      p_cta_label: params.ctaLabel?.trim() || null,
+      p_cta_path: params.ctaPath?.trim() || null,
+    });
+    if (error) throw error;
+    return { data: data as unknown as AdminCommunicationItem, error: null };
+  } catch (err) {
+    return { data: null, error: err as Error };
+  }
+}
+
+export async function deleteAdminCommunicationDraft(
+  draftId: string
+): Promise<{ deleted: boolean; error: Error | null }> {
+  try {
+    const { data, error } = await supabase.rpc('admin_delete_communication_draft', {
+      p_draft_id: draftId,
+    });
+    if (error) throw error;
+    return { deleted: Boolean(data), error: null };
+  } catch (err) {
+    return { deleted: false, error: err as Error };
+  }
+}
+
+export async function triggerAdminEmailWorkerFlush(
+  batchSize = 25
+): Promise<{ ok: boolean; summary?: unknown; error: Error | null }> {
+  try {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session?.access_token) {
+      throw new Error('Active administrator session required.');
+    }
+
+    const { data, error } = await supabase.functions.invoke('send-transactional-emails', {
+      body: { batchSize },
+    });
+
+    if (error) {
+      throw new Error(error.message || 'Email worker invocation failed.');
+    }
+
+    const payload = (data || null) as { ok?: boolean; error?: string } | null;
+    if (payload && payload.ok === false) {
+      throw new Error(payload.error || 'Email worker execution returned failure.');
+    }
+
+    return { ok: true, summary: data, error: null };
+  } catch (err) {
+    return { ok: false, error: err as Error };
+  }
+}
+
+export async function sendAdminCommunication(params: {
+  draftId?: string | null;
+  mode: AdminCommunicationMode;
+  communicationClass: AdminCommunicationClass;
+  channel: AdminCommunicationChannel;
+  targetUserId?: string | null;
+  audienceSegment?: AdminAudienceSegment | null;
+  selectedUserIds?: string[];
+  subject: string;
+  body: string;
+  ctaLabel?: string | null;
+  ctaPath?: string | null;
+  idempotencyKey?: string | null;
+}): Promise<{
+  data: AdminCommunicationSendResult | null;
+  workerFlushed: boolean;
+  error: Error | null;
+}> {
+  try {
+    const { data, error } = await supabase.rpc('admin_send_communication', {
+      p_draft_id: params.draftId ?? null,
+      p_mode: params.mode,
+      p_communication_class: params.communicationClass,
+      p_channel: params.channel,
+      p_target_user_id: params.targetUserId ?? null,
+      p_audience_segment: params.audienceSegment ?? null,
+      p_selected_user_ids: params.selectedUserIds ?? [],
+      p_subject: params.subject,
+      p_body: params.body,
+      p_cta_label: params.ctaLabel?.trim() || null,
+      p_cta_path: params.ctaPath?.trim() || null,
+      p_idempotency_key: params.idempotencyKey ?? null,
+    });
+    if (error) throw error;
+
+    const result = data as unknown as AdminCommunicationSendResult;
+    let workerFlushed = false;
+    if (result && result.email_queued_count > 0 && !result.already_sent) {
+      const flushRes = await triggerAdminEmailWorkerFlush(
+        Math.min(Math.max(result.email_queued_count, 5), 50)
+      );
+      workerFlushed = flushRes.ok;
+    }
+
+    return { data: result, workerFlushed, error: null };
+  } catch (err) {
+    return { data: null, workerFlushed: false, error: err as Error };
+  }
+}
+
+export async function fetchAdminCommunications(filters?: {
+  status?: 'all' | 'draft' | 'sent' | 'cancelled';
+  mode?: 'all' | 'direct' | 'broadcast';
+  limit?: number;
+  offset?: number;
+}): Promise<{ data: AdminCommunicationItem[]; error: Error | null }> {
+  try {
+    const { data, error } = await supabase.rpc('admin_list_communications', {
+      p_status: filters?.status ?? 'all',
+      p_mode: filters?.mode ?? 'all',
+      p_limit: filters?.limit ?? 30,
+      p_offset: filters?.offset ?? 0,
+    });
+    if (error) throw error;
+    return {
+      data: (data as AdminCommunicationItem[] | null) || [],
+      error: null,
+    };
+  } catch (err) {
+    return { data: [], error: err as Error };
+  }
+}
+
+export async function fetchAdminCommunicationRecipients(
+  communicationId: string,
+  limit = 50,
+  offset = 0
+): Promise<{ data: AdminCommunicationRecipientDelivery[]; error: Error | null }> {
+  try {
+    const { data, error } = await supabase.rpc('admin_get_communication_recipients', {
+      p_communication_id: communicationId,
+      p_limit: limit,
+      p_offset: offset,
+    });
+    if (error) throw error;
+    return {
+      data: (data as AdminCommunicationRecipientDelivery[] | null) || [],
+      error: null,
+    };
+  } catch (err) {
+    return { data: [], error: err as Error };
+  }
+}
+
+export async function previewAdminActivationNudges(): Promise<{
+  data: ActivationNudgesPreviewResult | null;
+  error: Error | null;
+}> {
+  try {
+    const { data, error } = await supabase.rpc('admin_preview_activation_nudges');
+    if (error) throw error;
+    return { data: data as unknown as ActivationNudgesPreviewResult, error: null };
+  } catch (err) {
+    return { data: null, error: err as Error };
   }
 }

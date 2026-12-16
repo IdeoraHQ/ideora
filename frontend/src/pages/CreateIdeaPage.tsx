@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import {
   Lightbulb,
   Plus,
@@ -77,12 +77,41 @@ const skillCategories: { label: string; value: SkillCategory }[] = [
   { label: 'Marketing / Growth', value: 'marketing' },
 ];
 
+interface ChatOriginState {
+  fromConversation?: {
+    conversationId?: string;
+    partnerName?: string;
+    partnerUsername?: string;
+    existingIdeaTitle?: string;
+    purpose?: string;
+  };
+}
+
 export const CreateIdeaPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { isAuthenticated, profile } = useAuth();
+  const fromConversation = (location.state as ChatOriginState | null)?.fromConversation;
 
-  const [title, setTitle] = useState('');
-  const [summary, setSummary] = useState('');
+  const [showChatOriginBanner, setShowChatOriginBanner] = useState(
+    Boolean(fromConversation)
+  );
+  const [title, setTitle] = useState(() => {
+    if (!fromConversation) return '';
+    if (fromConversation.purpose) {
+      return `${fromConversation.purpose}`.slice(0, 120);
+    }
+    if (fromConversation.existingIdeaTitle) {
+      return `Spin-off: ${fromConversation.existingIdeaTitle}`.slice(0, 120);
+    }
+    return '';
+  });
+  const [summary, setSummary] = useState(() => {
+    if (!fromConversation) return '';
+    return `Concept sparked while collaborating with ${
+      fromConversation.partnerName || 'a builder'
+    } on Ideora.`;
+  });
   const [description, setDescription] = useState('');
   const [isProtected, setIsProtected] = useState(false);
   const [protectedBlueprint, setProtectedBlueprint] = useState('');
@@ -258,40 +287,51 @@ export const CreateIdeaPage: React.FC = () => {
 
   const handlePublish = async (status: IdeaStatus) => {
     setError(null);
+    const isDraft = status === 'draft';
 
     if (title.trim().length < 5) {
       setError('Idea title must be at least 5 characters long.');
       return;
     }
-    if (summary.trim().length < 15) {
-      setError('Please provide a clear elevator summary (at least 15 characters).');
-      return;
-    }
-    if (description.trim().length < 30) {
-      setError('Please provide a detailed description of the problem and vision.');
-      return;
-    }
-    if (isProtected && protectedBlueprint.trim().length < 20) {
-      setError(
-        'Please provide a Protected Full Blueprint (at least 20 characters) to unlock for approved collaborators.'
-      );
-      return;
+
+    if (!isDraft) {
+      if (summary.trim().length < 15) {
+        setError('Please provide a clear elevator summary (at least 15 characters).');
+        return;
+      }
+      if (description.trim().length < 30) {
+        setError('Please provide a detailed description of the problem and vision.');
+        return;
+      }
+      if (isProtected && protectedBlueprint.trim().length < 20) {
+        setError(
+          'Please provide a Protected Full Blueprint (at least 20 characters) to unlock for approved collaborators.'
+        );
+        return;
+      }
     }
 
+    const effectiveSummary =
+      summary.trim() || 'Work-in-progress idea draft saved on Ideora.';
+    const effectiveDescription =
+      description.trim() ||
+      'Work-in-progress concept saved as a draft while gathering full details.';
+    const canProtectDraft =
+      isProtected && (!isDraft || protectedBlueprint.trim().length >= 20);
     const validRoles = roles.filter((r) => r.role_title.trim().length > 0);
 
     setSubmitting(true);
     try {
       const { data, error: createErr } = await createIdea({
         title,
-        summary,
-        description,
+        summary: effectiveSummary,
+        description: effectiveDescription,
         category,
         collaboration_type: collaborationType,
         status,
         tags: tags.length > 0 ? tags : ['Startup'],
-        is_protected: isProtected,
-        protected_blueprint: isProtected ? protectedBlueprint : undefined,
+        is_protected: canProtectDraft,
+        protected_blueprint: canProtectDraft ? protectedBlueprint : undefined,
         roles_needed: validRoles,
       });
 
@@ -313,12 +353,14 @@ export const CreateIdeaPage: React.FC = () => {
       }
 
       setSuccessMessage(
-        data.moderation_status === 'pending_review'
-          ? `Idea submitted and placed in moderation review before public listing.${starterNote}`
-          : `Idea published successfully! Opening project workspace...${starterNote}`
+        status === 'draft'
+          ? `Idea saved to Drafts! Opening your workspace...${starterNote}`
+          : data.moderation_status === 'pending_review'
+            ? `Idea submitted and placed in moderation review before public listing.${starterNote}`
+            : `Idea published successfully! Opening project workspace...${starterNote}`
       );
       setTimeout(() => {
-        navigate(`/ideas/${data.slug}`);
+        navigate(status === 'draft' ? '/dashboard?tab=ideas' : `/ideas/${data.slug}`);
       }, 700);
     } catch (err) {
       setError((err as Error).message);
@@ -355,6 +397,29 @@ export const CreateIdeaPage: React.FC = () => {
             Define the problem, share your current progress, and specify the exact co-founders or contributors you need.
           </p>
         </div>
+
+        {showChatOriginBanner && fromConversation && (
+          <div className="mt-6 flex items-start justify-between gap-3 rounded-xl border border-brand-pale bg-brand-ice/50 p-4 text-xs text-typography-navy">
+            <div className="space-y-0.5">
+              <p className="font-semibold text-brand-royal">
+                Drafting from your conversation with{' '}
+                {fromConversation.partnerUsername
+                  ? `@${fromConversation.partnerUsername}`
+                  : fromConversation.partnerName || 'your collaborator'}
+              </p>
+              <p className="text-typography-slate">
+                Only a title (5+ characters) is needed to Save as Draft while you refine the details together.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowChatOriginBanner(false)}
+              className="text-[11px] font-semibold text-typography-slate hover:text-typography-navy shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {error && (
           <div className="mt-6 flex items-center gap-2 rounded-xl border border-functional-error/30 bg-functional-error-light p-4 text-xs font-semibold text-functional-error">

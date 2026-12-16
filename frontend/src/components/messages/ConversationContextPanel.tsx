@@ -8,9 +8,15 @@ import {
   X,
   FileText,
   ArrowUpRight,
+  CheckCircle2,
+  XCircle,
+  Loader2,
+  Clock,
+  PlusCircle,
 } from 'lucide-react';
-import type { Conversation, UserProfile } from '@/types';
+import type { Conversation, ConversationLinkedRequest, UserProfile } from '@/types';
 import { getConversationCollaborations } from '@/services/api';
+import { getRequestPendingAge } from '@/utils/requestAge';
 import { cn } from '@/utils/cn';
 
 interface ConversationContextPanelProps {
@@ -18,6 +24,9 @@ interface ConversationContextPanelProps {
   currentUserId?: string;
   onClose?: () => void;
   isMobileDrawer?: boolean;
+  onRespondToRequest?: (requestId: string, decision: 'accepted' | 'declined') => Promise<void>;
+  respondingRequestId?: string | null;
+  onStartIdeaFromChat?: () => void;
 }
 
 const REQUEST_STATUS_STYLES: Record<string, string> = {
@@ -32,11 +41,26 @@ export const ConversationContextPanel: React.FC<ConversationContextPanelProps> =
   currentUserId,
   onClose,
   isMobileDrawer = false,
+  onRespondToRequest,
+  respondingRequestId,
+  onStartIdeaFromChat,
 }) => {
   const idea = conversation.idea;
   const req = conversation.collaboration_request;
   const role = req?.role;
   const linkedCollaborations = getConversationCollaborations(conversation);
+
+  const canRespondToRequest = (
+    item: Pick<ConversationLinkedRequest, 'status' | 'requester_id' | 'recipient_id'>
+  ): boolean => {
+    if (!currentUserId || item.status !== 'pending' || item.requester_id === currentUserId) {
+      return false;
+    }
+    if (item.recipient_id) {
+      return item.recipient_id === currentUserId;
+    }
+    return conversation.creator_id === currentUserId;
+  };
 
   const participants: Array<{
     profile?: UserProfile;
@@ -119,10 +143,12 @@ export const ConversationContextPanel: React.FC<ConversationContextPanelProps> =
                     item.role?.role_title ||
                     item.purpose ||
                     'Direct Collaboration';
+                  const itemAge = item.status === 'pending' ? getRequestPendingAge(item.created_at) : null;
+                  const canRespond = canRespondToRequest(item);
                   return (
                     <div
                       key={item.id}
-                      className="rounded-xl border border-surface-border bg-surface-soft p-2.5 space-y-1"
+                      className="rounded-xl border border-surface-border bg-surface-soft p-2.5 space-y-1.5"
                     >
                       <div className="flex items-start justify-between gap-2">
                         {item.idea?.slug ? (
@@ -151,9 +177,84 @@ export const ConversationContextPanel: React.FC<ConversationContextPanelProps> =
                           Role: {item.role.role_title}
                         </p>
                       )}
+                      {itemAge && itemAge.tier !== 'fresh' && (
+                        <p className="text-[10px] font-semibold text-amber-700 inline-flex items-center gap-1">
+                          <Clock className="h-2.5 w-2.5" />
+                          <span>{itemAge.label}</span>
+                        </p>
+                      )}
+                      {canRespond && onRespondToRequest && (
+                        <div className="flex items-center gap-1.5 pt-1">
+                          <button
+                            type="button"
+                            disabled={respondingRequestId === item.id}
+                            onClick={() => void onRespondToRequest(item.id, 'accepted')}
+                            className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-functional-success px-2.5 py-1.5 text-[11px] font-semibold text-white hover:opacity-95 disabled:opacity-60"
+                          >
+                            {respondingRequestId === item.id ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="h-3 w-3" />
+                            )}
+                            <span>Accept</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={respondingRequestId === item.id}
+                            onClick={() => void onRespondToRequest(item.id, 'declined')}
+                            className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-surface-border bg-surface-white px-2.5 py-1.5 text-[11px] font-medium text-typography-slate hover:bg-functional-error-light hover:text-functional-error disabled:opacity-60"
+                          >
+                            <XCircle className="h-3 w-3" />
+                            <span>Decline</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {linkedCollaborations.length === 1 && canRespondToRequest(linkedCollaborations[0]) && onRespondToRequest && (
+              <div className="rounded-xl border border-brand-pale bg-brand-ice/40 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-typography-navy">
+                    Quick Decision
+                  </span>
+                  {(() => {
+                    const singleAge = getRequestPendingAge(linkedCollaborations[0].created_at);
+                    return singleAge.tier !== 'fresh' ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800">
+                        <Clock className="h-2.5 w-2.5" />
+                        {singleAge.label}
+                      </span>
+                    ) : null;
+                  })()}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={respondingRequestId === linkedCollaborations[0].id}
+                    onClick={() => void onRespondToRequest(linkedCollaborations[0].id, 'accepted')}
+                    className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-functional-success px-3 py-1.5 text-[11px] font-semibold text-white hover:opacity-95 disabled:opacity-60"
+                  >
+                    {respondingRequestId === linkedCollaborations[0].id ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="h-3 w-3" />
+                    )}
+                    <span>Accept</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={respondingRequestId === linkedCollaborations[0].id}
+                    onClick={() => void onRespondToRequest(linkedCollaborations[0].id, 'declined')}
+                    className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-surface-border bg-surface-white px-3 py-1.5 text-[11px] font-medium text-typography-slate hover:bg-functional-error-light hover:text-functional-error disabled:opacity-60"
+                  >
+                    <XCircle className="h-3 w-3" />
+                    <span>Decline</span>
+                  </button>
+                </div>
               </div>
             )}
 
@@ -292,6 +393,29 @@ export const ConversationContextPanel: React.FC<ConversationContextPanelProps> =
             })}
           </div>
         </section>
+
+        {/* Chat-to-Idea Conversion Prompt */}
+        {onStartIdeaFromChat && (
+          <section className="space-y-2 pt-2 border-t border-surface-border/70">
+            <div className="rounded-xl border border-brand-pale bg-brand-ice/35 p-3.5 space-y-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-typography-navy">
+                <Lightbulb className="h-3.5 w-3.5 text-brand-royal shrink-0" />
+                <span>Turn Talk into an Idea</span>
+              </div>
+              <p className="text-[11px] text-typography-slate leading-relaxed">
+                Discussing something worth building? Start a shared concept draft with open roles in one click.
+              </p>
+              <button
+                type="button"
+                onClick={onStartIdeaFromChat}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-brand-royal px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-deep transition-colors"
+              >
+                <PlusCircle className="h-3.5 w-3.5" />
+                <span>Start Idea from Chat</span>
+              </button>
+            </div>
+          </section>
+        )}
       </div>
     </aside>
   );

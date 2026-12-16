@@ -108,6 +108,7 @@ export interface UsageAllowance {
 
 export interface ApiRequest {
   method?: string;
+  url?: string;
   headers: Record<string, string | string[] | undefined>;
   query?: Record<string, string | string[] | undefined>;
   body?: unknown;
@@ -116,7 +117,8 @@ export interface ApiRequest {
 export interface ApiResponse {
   status(code: number): ApiResponse;
   json(payload: unknown): void;
+  send?(body: unknown): void;
   setHeader(name: string, value: string): void;
-  end(): void;
+  end(body?: unknown): void;
 }
 

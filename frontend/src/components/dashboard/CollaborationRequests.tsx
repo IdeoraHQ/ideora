@@ -1,7 +1,9 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Inbox, CheckCircle2, XCircle, ArrowUpRight, RotateCw, MessageSquare } from 'lucide-react';
+import { Inbox, CheckCircle2, XCircle, ArrowUpRight, RotateCw, MessageSquare, Clock } from 'lucide-react';
 import type { CollaborationRequest } from '@/types';
+import { getRequestPendingAge } from '@/utils/requestAge';
+import { cn } from '@/utils/cn';
 
 interface CollaborationRequestsProps {
   requests: CollaborationRequest[];
@@ -60,31 +62,42 @@ export const CollaborationRequests: React.FC<CollaborationRequestsProps> = ({
         </div>
       ) : (
         <div className="space-y-3">
-          {pendingRequests.slice(0, 3).map((req) => (
-            <div
-              key={req.id}
-              className="rounded-xl border border-surface-border/80 bg-surface-soft p-3.5 space-y-2.5 transition-all hover:border-brand-pale"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <Link
-                    to={`/profile/${req.requester?.username || ''}`}
-                    className="text-xs font-medium text-typography-navy hover:text-brand-royal truncate block"
-                  >
-                    {req.requester?.full_name || 'Builder'}
-                  </Link>
-                  <p className="text-[11px] text-typography-slate truncate">
-                    Role:{' '}
-                    <span className="font-medium text-brand-royal">
-                      {req.role?.role_title || 'Collaborator'}
-                    </span>
-                  </p>
-                </div>
+          {pendingRequests.slice(0, 3).map((req) => {
+            const age = getRequestPendingAge(req.created_at);
+            const isEscalated = age.tier === 'escalated_7d' || age.tier === 'stale_14d';
+            return (
+              <div
+                key={req.id}
+                className="rounded-xl border border-surface-border/80 bg-surface-soft p-3.5 space-y-2.5 transition-all hover:border-brand-pale"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <Link
+                      to={`/profile/${req.requester?.username || ''}`}
+                      className="text-xs font-medium text-typography-navy hover:text-brand-royal truncate block"
+                    >
+                      {req.requester?.full_name || 'Builder'}
+                    </Link>
+                    <p className="text-[11px] text-typography-slate truncate">
+                      Role:{' '}
+                      <span className="font-medium text-brand-royal">
+                        {req.role?.role_title || 'Collaborator'}
+                      </span>
+                    </p>
+                  </div>
 
-                <span className="shrink-0 rounded-full bg-functional-warning-light px-2 py-0.5 text-[10px] font-semibold text-functional-warning">
-                  Pending
-                </span>
-              </div>
+                  <span
+                    className={cn(
+                      'shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                      isEscalated
+                        ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                        : 'bg-functional-warning-light text-functional-warning'
+                    )}
+                  >
+                    <Clock className="h-2.5 w-2.5" />
+                    {age.label}
+                  </span>
+                </div>
 
               <p className="text-xs font-normal text-typography-charcoal line-clamp-2 leading-relaxed bg-surface-white p-2.5 rounded-lg border border-surface-border/60">
                 {req.message}
@@ -130,8 +143,9 @@ export const CollaborationRequests: React.FC<CollaborationRequestsProps> = ({
                   </button>
                 )}
               </div>
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

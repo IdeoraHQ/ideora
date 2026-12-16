@@ -33,6 +33,7 @@ import { AdminProjectsPage } from '@/pages/admin/AdminProjectsPage';
 import { AdminAuditLogsPage } from '@/pages/admin/AdminAuditLogsPage';
 import { AdminSettingsPage } from '@/pages/admin/AdminSettingsPage';
 import { AdminAiConsolePage } from '@/pages/admin/AdminAiConsolePage';
+import { AdminCommunicationsPage } from '@/pages/admin/AdminCommunicationsPage';
 import { AiWorkspacePage } from '@/pages/AiWorkspacePage';
 import { FeedbackPage } from '@/pages/FeedbackPage';
 import { SettingsPage } from '@/pages/SettingsPage';
@@ -156,6 +157,7 @@ export const AppRoutes: React.FC = () => {
           <Route index element={<AdminOverviewPage />} />
           <Route path="feedback" element={<AdminFeedbackPage />} />
           <Route path="users" element={<AdminUsersPage />} />
+          <Route path="communications" element={<AdminCommunicationsPage />} />
           <Route path="ideas" element={<AdminIdeasPage />} />
           <Route path="reports" element={<AdminReportsPage />} />
           <Route path="projects" element={<AdminProjectsPage />} />

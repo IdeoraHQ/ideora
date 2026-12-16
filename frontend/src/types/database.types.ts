@@ -38,7 +38,9 @@ export type NotificationType =
   | 'account_review'
   | 'idea_moderation'
   | 'moderation_warning'
-  | 'moderation_appeal';
+  | 'moderation_appeal'
+  | 'platform_announcement'
+  | 'admin_message';
 export type AccountReviewStatus = 'pending' | 'approved' | 'rejected';
 export type ThemePreference = 'light' | 'dark' | 'system';
 
@@ -1153,6 +1155,154 @@ export interface Database {
           p_reason?: string | null;
         };
         Returns: Database['public']['Tables']['platform_settings']['Row'];
+      };
+      is_strict_mfa_admin: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+      admin_preview_activation_nudges: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+      admin_search_communication_recipients: {
+        Args: {
+          p_query?: string;
+          p_limit?: number;
+        };
+        Returns: Array<{
+          user_id: string;
+          username: string;
+          full_name: string;
+          avatar_url: string | null;
+          role: UserRole;
+          email: string | null;
+          email_confirmed: boolean;
+          effective_account_status: string;
+          notify_platform_announcements: boolean;
+          email_platform_announcements: boolean;
+        }>;
+      };
+      admin_estimate_communication_audience: {
+        Args: {
+          p_mode?: string;
+          p_communication_class?: string;
+          p_channel?: string;
+          p_audience_segment?: string | null;
+          p_target_user_id?: string | null;
+          p_selected_user_ids?: string[];
+        };
+        Returns: Json;
+      };
+      admin_save_communication_draft: {
+        Args: {
+          p_draft_id?: string | null;
+          p_mode?: string;
+          p_communication_class?: string;
+          p_channel?: string;
+          p_target_user_id?: string | null;
+          p_audience_segment?: string | null;
+          p_selected_user_ids?: string[];
+          p_subject?: string;
+          p_body?: string;
+          p_cta_label?: string | null;
+          p_cta_path?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_delete_communication_draft: {
+        Args: {
+          p_draft_id: string;
+        };
+        Returns: boolean;
+      };
+      admin_send_communication: {
+        Args: {
+          p_draft_id?: string | null;
+          p_mode?: string;
+          p_communication_class?: string;
+          p_channel?: string;
+          p_target_user_id?: string | null;
+          p_audience_segment?: string | null;
+          p_selected_user_ids?: string[];
+          p_subject?: string;
+          p_body?: string;
+          p_cta_label?: string | null;
+          p_cta_path?: string | null;
+          p_idempotency_key?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_list_communications: {
+        Args: {
+          p_status?: string;
+          p_mode?: string;
+          p_limit?: number;
+          p_offset?: number;
+        };
+        Returns: Array<{
+          id: string;
+          mode: 'direct' | 'broadcast';
+          communication_class: 'essential_account' | 'optional_announcement';
+          channel: 'email' | 'in_app' | 'both';
+          target_user_id: string | null;
+          target_username: string | null;
+          target_full_name: string | null;
+          audience_segment: string | null;
+          selected_user_ids: string[];
+          subject: string;
+          body: string;
+          cta_label: string | null;
+          cta_path: string | null;
+          status: 'draft' | 'sent' | 'cancelled';
+          targeted_count: number;
+          in_app_sent_count: number;
+          email_queued_count: number;
+          skipped_count: number;
+          email_pending_count: number;
+          email_sent_count: number;
+          email_delivered_count: number;
+          email_opened_count: number;
+          email_failed_count: number;
+          created_by: string | null;
+          sent_by: string | null;
+          sender_username: string | null;
+          sender_full_name: string | null;
+          sent_at: string | null;
+          created_at: string;
+          updated_at: string;
+        }>;
+      };
+      admin_get_communication_recipients: {
+        Args: {
+          p_communication_id: string;
+          p_limit?: number;
+          p_offset?: number;
+        };
+        Returns: Array<{
+          id: string;
+          recipient_user_id: string;
+          username: string;
+          full_name: string;
+          recipient_email: string | null;
+          in_app_status: 'not_requested' | 'delivered' | 'skipped_preference' | 'skipped_inactive';
+          in_app_read: boolean;
+          email_enqueue_status:
+            | 'not_requested'
+            | 'queued'
+            | 'skipped_preference'
+            | 'skipped_unconfirmed'
+            | 'skipped_inactive';
+          email_outbox_status: 'pending' | 'processing' | 'sent' | 'failed' | 'cancelled' | null;
+          provider_delivery_status: string | null;
+          provider_message_id: string | null;
+          attempt_count: number | null;
+          last_error: string | null;
+          sent_at: string | null;
+          delivered_at: string | null;
+          opened_at: string | null;
+          bounced_at: string | null;
+          created_at: string;
+        }>;
       };
     };
     Enums: {

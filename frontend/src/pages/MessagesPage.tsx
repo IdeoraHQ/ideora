@@ -13,6 +13,7 @@ import {
   ChevronUp,
   Loader2,
   Lock,
+  Lightbulb,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -27,6 +28,7 @@ import {
   subscribeToUserConversationUpdates,
   hasActiveCollaborationInConversation,
   getConversationCollaborations,
+  updateRequestStatus,
 } from '@/services/api';
 import {
   ConversationSidebar,
@@ -93,6 +95,7 @@ export const MessagesPage: React.FC = () => {
 
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [respondingRequestId, setRespondingRequestId] = useState<string | null>(null);
 
   const [isContextOpen, setIsContextOpen] = useState(true);
   const [isMobileContextOpen, setIsMobileContextOpen] = useState(false);
@@ -456,6 +459,38 @@ export const MessagesPage: React.FC = () => {
     return null;
   };
 
+  const handleRespondToRequest = async (
+    requestId: string,
+    decision: 'accepted' | 'declined'
+  ) => {
+    if (!selectedConversation || respondingRequestId) return;
+    setRespondingRequestId(requestId);
+    setSendError(null);
+    const { error } = await updateRequestStatus(requestId, decision);
+    if (error) {
+      setSendError(error.message || 'Unable to update collaboration request.');
+    } else {
+      await loadConversations(true);
+    }
+    setRespondingRequestId(null);
+  };
+
+  const handleStartIdeaFromChat = () => {
+    if (!selectedConversation) return;
+    const other = getOtherParticipant(selectedConversation);
+    navigate('/ideas/new', {
+      state: {
+        fromConversation: {
+          conversationId: selectedConversation.id,
+          partnerName: other?.full_name || other?.username || 'Collaborator',
+          partnerUsername: other?.username || '',
+          existingIdeaTitle: selectedConversation.idea?.title || '',
+          purpose: selectedConversation.collaboration_request?.purpose || '',
+        },
+      },
+    });
+  };
+
   if (!isAuthenticated) {
     return (
       <div className="mx-auto max-w-lg py-16 text-center">
@@ -601,8 +636,18 @@ export const MessagesPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Right Header Actions: Toggle Context Panel */}
+                {/* Right Header Actions: Start Idea & Toggle Context Panel */}
                 <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleStartIdeaFromChat}
+                    title="Start an idea draft from this conversation"
+                    className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-brand-pale bg-brand-ice px-3 py-1.5 text-[11px] font-semibold text-brand-royal hover:bg-brand-pale/60 transition-colors"
+                  >
+                    <Lightbulb className="h-3.5 w-3.5" />
+                    <span>Start Idea</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => setIsMobileContextOpen(true)}
@@ -843,6 +888,9 @@ export const MessagesPage: React.FC = () => {
               conversation={selectedConversation}
               currentUserId={profile?.id}
               onClose={() => setIsContextOpen(false)}
+              onRespondToRequest={handleRespondToRequest}
+              respondingRequestId={respondingRequestId}
+              onStartIdeaFromChat={handleStartIdeaFromChat}
             />
           </div>
         )}
@@ -865,6 +913,9 @@ export const MessagesPage: React.FC = () => {
                 currentUserId={profile?.id}
                 onClose={() => setIsMobileContextOpen(false)}
                 isMobileDrawer
+                onRespondToRequest={handleRespondToRequest}
+                respondingRequestId={respondingRequestId}
+                onStartIdeaFromChat={handleStartIdeaFromChat}
               />
             </div>
           </div>

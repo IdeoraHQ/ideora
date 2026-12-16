@@ -3,6 +3,10 @@ import {
   type OutboxEmailRecord,
   type RenderedEmailContent,
 } from './templates.ts';
+import {
+  buildOneClickUnsubscribeUrl,
+  signAnnouncementUnsubscribeToken,
+} from './unsubscribe.ts';
 
 export const DEFAULT_FROM_EMAIL = 'Ideora <hello@ideorahq.top>';
 export const DEFAULT_APP_BASE_URL = 'https://ideorahq.top';
@@ -15,6 +19,7 @@ export interface ResendSendRequest {
   html: string;
   text: string;
   idempotencyKey: string;
+  headers?: Record<string, string>;
 }
 
 export interface ResendSendResponse {
@@ -45,6 +50,7 @@ export interface WorkerDependencies {
   appBaseUrl: string;
   batchSize?: number;
   staleLockSeconds?: number;
+  unsubscribeSigningMaterial?: string | null;
 }
 
 export interface WorkerRunSummary {
@@ -97,6 +103,55 @@ export function isAuthorizedWorkerRequest(
   }
 
   return false;
+}
+
+export async function verifyStrictMfaAdminJwt(params: {
+  supabaseUrl: string;
+  anonKey: string;
+  authorizationHeader: string | null;
+  fetchFn?: typeof fetch;
+}): Promise<boolean> {
+  const authHeader = (params.authorizationHeader || '').trim();
+  const token = authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : '';
+  if (!token || !params.supabaseUrl || !params.anonKey) {
+    return false;
+  }
+
+  const doFetch = params.fetchFn ?? fetch;
+  const baseUrl = params.supabaseUrl.replace(/\/+$/, '');
+
+  try {
+    const userRes = await doFetch(`${baseUrl}/auth/v1/user`, {
+      method: 'GET',
+      headers: {
+        apikey: params.anonKey,
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!userRes.ok) {
+      return false;
+    }
+
+    const rpcRes = await doFetch(`${baseUrl}/rest/v1/rpc/is_strict_mfa_admin`, {
+      method: 'POST',
+      headers: {
+        apikey: params.anonKey,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({}),
+    });
+    if (!rpcRes.ok) {
+      return false;
+    }
+
+    const result = await rpcRes.json().catch(() => false);
+    return result === true;
+  } catch {
+    return false;
+  }
 }
 
 export function computeRetryDelaySeconds(
@@ -179,8 +234,34 @@ export async function runEmailOutboxWorker(
 
   for (const item of claimed) {
     let rendered: RenderedEmailContent;
+    let resendHeaders: Record<string, string> | undefined;
     try {
-      rendered = renderOutboxEmail(item, deps.appBaseUrl || DEFAULT_APP_BASE_URL);
+      let unsubscribeUrl: string | undefined;
+      if (
+        deps.unsubscribeSigningMaterial &&
+        item.recipient_user_id &&
+        item.category === 'activity' &&
+        (item.event_type === 'platform_announcement' ||
+          item.event_type === 'admin_direct_message' ||
+          item.event_type === 'profile_completion_nudge')
+      ) {
+        const token = await signAnnouncementUnsubscribeToken(
+          item.recipient_user_id,
+          deps.unsubscribeSigningMaterial
+        );
+        unsubscribeUrl = buildOneClickUnsubscribeUrl(
+          deps.appBaseUrl || DEFAULT_APP_BASE_URL,
+          item.recipient_user_id,
+          token
+        );
+        resendHeaders = {
+          'List-Unsubscribe': `<${unsubscribeUrl}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        };
+      }
+      rendered = renderOutboxEmail(item, deps.appBaseUrl || DEFAULT_APP_BASE_URL, {
+        unsubscribeUrl,
+      });
     } catch (renderErr) {
       const msg = (renderErr as Error)?.message || 'Template render failed';
       await deps.completeItem({
@@ -211,6 +292,7 @@ export async function runEmailOutboxWorker(
         html: rendered.html,
         text: rendered.text,
         idempotencyKey: item.provider_idempotency_key || item.idempotency_key,
+        ...(resendHeaders ? { headers: resendHeaders } : {}),
       });
 
       if (providerRes.ok) {

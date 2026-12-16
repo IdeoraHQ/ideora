@@ -20,6 +20,7 @@ import {
   Scale,
   Loader2,
   Send,
+  Mail,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -27,9 +28,15 @@ import {
   markNotificationAsRead,
   markAllNotificationsAsRead,
   submitModerationAppeal,
+  fetchFounderIncomingRequests,
+  updateRequestStatus,
 } from '@/services/api';
 import { supabase } from '@/services/supabase/client';
-import type { NotificationItem, NotificationType } from '@/types';
+import type {
+  CollaborationRequest,
+  NotificationItem,
+  NotificationType,
+} from '@/types';
 import { cn } from '@/utils/cn';
 
 export const NotificationsPage: React.FC = () => {
@@ -51,6 +58,8 @@ export const NotificationsPage: React.FC = () => {
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+  const [pendingRequests, setPendingRequests] = useState<CollaborationRequest[]>([]);
+  const [respondingRequestId, setRespondingRequestId] = useState<string | null>(null);
 
   // Load user notifications
   const loadNotifications = useCallback(async (showRefreshing = false) => {
@@ -58,11 +67,19 @@ export const NotificationsPage: React.FC = () => {
     setErrorMessage(null);
 
     try {
-      const { data, error } = await fetchUserNotifications({ limit: 100 });
+      const [{ data, error }, reqsRes] = await Promise.all([
+        fetchUserNotifications({ limit: 100 }),
+        profile?.id
+          ? fetchFounderIncomingRequests(profile.id)
+          : Promise.resolve({ data: [] as CollaborationRequest[], error: null }),
+      ]);
       if (error) {
         setErrorMessage(error.message || 'Failed to load notifications.');
       } else {
         setNotifications(data || []);
+      }
+      if (!reqsRes.error && Array.isArray(reqsRes.data)) {
+        setPendingRequests(reqsRes.data.filter((r) => r.status === 'pending'));
       }
 
       // Load user's own non-allow AI moderation events (RLS-restricted to user) for warning appeals
@@ -84,7 +101,35 @@ export const NotificationsPage: React.FC = () => {
       setLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [profile?.id]);
+
+  const handleQuickRequestAction = async (
+    e: React.MouseEvent,
+    notif: NotificationItem,
+    requestId: string,
+    decision: 'accepted' | 'declined'
+  ) => {
+    e.stopPropagation();
+    if (respondingRequestId) return;
+    setRespondingRequestId(requestId);
+    setErrorMessage(null);
+
+    const { error } = await updateRequestStatus(requestId, decision);
+    setRespondingRequestId(null);
+
+    if (error) {
+      setErrorMessage(error.message || 'Could not update collaboration request.');
+      return;
+    }
+
+    setPendingRequests((prev) => prev.filter((r) => r.id !== requestId));
+    if (!notif.is_read) {
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notif.id ? { ...n, is_read: true } : n))
+      );
+      void markNotificationAsRead(notif.id, true);
+    }
+  };
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -173,6 +218,13 @@ export const NotificationsPage: React.FC = () => {
 
     if (notif.type === 'moderation_appeal') {
       navigate(profile?.role === 'admin' ? '/admin/reports?tab=appeals' : '/notifications');
+      return;
+    }
+
+    if (notif.type === 'platform_announcement' || notif.type === 'admin_message') {
+      if (notif.idea?.slug) {
+        navigate(`/ideas/${notif.idea.slug}`);
+      }
       return;
     }
 
@@ -311,6 +363,20 @@ export const NotificationsPage: React.FC = () => {
           bg: 'bg-brand-ice text-brand-royal border-brand-pale',
           badgeText: 'Moderation Appeal',
           actionText: profile?.role === 'admin' ? 'Open Appeals' : 'View Outcome',
+        };
+      case 'platform_announcement':
+        return {
+          icon: Sparkles,
+          bg: 'bg-brand-ice text-brand-royal border-brand-pale',
+          badgeText: 'Platform Announcement',
+          actionText: 'Read Update',
+        };
+      case 'admin_message':
+        return {
+          icon: Mail,
+          bg: 'bg-brand-ice text-brand-royal border-brand-pale',
+          badgeText: 'Message from Ideora',
+          actionText: 'Read Notice',
         };
       default:
         return {
@@ -599,7 +665,14 @@ export const NotificationsPage: React.FC = () => {
                     </h2>
 
                     {/* Notification Message Text */}
-                    <p className="text-xs font-normal text-typography-slate leading-relaxed break-words">
+                    <p
+                      className={cn(
+                        'text-xs font-normal text-typography-slate leading-relaxed break-words',
+                        (notif.type === 'admin_message' ||
+                          notif.type === 'platform_announcement') &&
+                          'whitespace-pre-line'
+                      )}
+                    >
                       {notif.content}
                     </p>
 
@@ -762,6 +835,57 @@ export const NotificationsPage: React.FC = () => {
 
                   {/* Primary Target Destination Link Button */}
                   <div className="flex flex-wrap items-center gap-2">
+                    {notif.type === 'collaboration_request' &&
+                      (() => {
+                        const matchedReq = pendingRequests.find(
+                          (r) =>
+                            r.status === 'pending' &&
+                            r.requester_id === notif.actor_id &&
+                            (r.idea_id === notif.idea_id || (!r.idea_id && !notif.idea_id))
+                        );
+                        if (!matchedReq) return null;
+                        const busy = respondingRequestId === matchedReq.id;
+                        return (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={(e) =>
+                                void handleQuickRequestAction(
+                                  e,
+                                  notif,
+                                  matchedReq.id,
+                                  'declined'
+                                )
+                              }
+                              className="inline-flex items-center gap-1 rounded-xl border border-surface-border bg-surface-white px-2.5 py-1.5 text-xs font-medium text-typography-slate hover:bg-functional-error-light hover:text-functional-error transition-colors disabled:opacity-50"
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                              <span>Decline</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={(e) =>
+                                void handleQuickRequestAction(
+                                  e,
+                                  notif,
+                                  matchedReq.id,
+                                  'accepted'
+                                )
+                              }
+                              className="inline-flex items-center gap-1 rounded-xl bg-functional-success px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:opacity-95 transition-opacity disabled:opacity-50"
+                            >
+                              {busy ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                              )}
+                              <span>{busy ? 'Accepting...' : 'Accept'}</span>
+                            </button>
+                          </>
+                        );
+                      })()}
                     {(notif.type === 'moderation_warning' ||
                       (notif.type === 'idea_moderation' &&
                         !notif.title.toLowerCase().includes('approved'))) && (

@@ -14,15 +14,24 @@ function localAiApiDevPlugin(): Plugin {
       server.middlewares.use(async (req, res, next) => {
         const urlStr = req.url || '';
         const parsedUrl = new URL(urlStr, 'http://localhost:5173');
+        const pathname = parsedUrl.pathname.replace(/\/+$/, '');
         let moduleRelativePath: string | null = null;
 
-        if (urlStr.startsWith('/api/ai/')) {
-          const routeName = parsedUrl.pathname.replace(/^\/api\/ai\//, '').replace(/\/+$/, '');
+        if (pathname.startsWith('/api/ai/')) {
+          const routeName = pathname.replace(/^\/api\/ai\//, '');
           if (['chat', 'conversations', 'usage', 'suggest-roles'].includes(routeName)) {
             moduleRelativePath = `../api/ai/${routeName}.ts`;
           }
-        } else if (parsedUrl.pathname.replace(/\/+$/, '') === '/api/admin/user-status') {
+        } else if (pathname === '/api/admin/user-status') {
           moduleRelativePath = '../api/admin/user-status.ts';
+        } else if (pathname === '/api/admin/trigger-email-worker') {
+          moduleRelativePath = '../api/admin/trigger-email-worker.ts';
+        } else if (pathname === '/api/moderation/evaluate') {
+          moduleRelativePath = '../api/moderation/evaluate.ts';
+        } else if (pathname === '/api/communications/unsubscribe') {
+          moduleRelativePath = '../api/communications/unsubscribe.ts';
+        } else if (pathname === '/api/webhooks/resend') {
+          moduleRelativePath = '../api/webhooks/resend.ts';
         }
 
         if (!moduleRelativePath) {
@@ -49,11 +58,26 @@ function localAiApiDevPlugin(): Plugin {
             query[k] = v;
           });
 
+          const rawBodyDisabled = mod.config?.api?.bodyParser === false;
+          let parsedBody: unknown = undefined;
+          if (bodyText) {
+            if (rawBodyDisabled) {
+              parsedBody = bodyText;
+            } else {
+              try {
+                parsedBody = JSON.parse(bodyText);
+              } catch {
+                parsedBody = bodyText;
+              }
+            }
+          }
+
           const apiReq = {
             method: req.method,
+            url: urlStr,
             headers: req.headers,
             query,
-            body: bodyText ? JSON.parse(bodyText) : undefined,
+            body: parsedBody,
           };
 
           let statusCode = 200;
@@ -70,9 +94,13 @@ function localAiApiDevPlugin(): Plugin {
               res.setHeader('Content-Type', 'application/json; charset=utf-8');
               res.end(JSON.stringify(payload));
             },
-            end() {
+            send(payload: unknown) {
               res.statusCode = statusCode;
-              res.end();
+              res.end(typeof payload === 'string' ? payload : JSON.stringify(payload));
+            },
+            end(payload?: unknown) {
+              res.statusCode = statusCode;
+              res.end(payload !== undefined ? String(payload) : undefined);
             },
           };
 
