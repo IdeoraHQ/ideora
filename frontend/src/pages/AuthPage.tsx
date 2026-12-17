@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import {
   Sparkles,
@@ -11,10 +11,13 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { IdeoraLogo } from '@/components/IdeoraLogo';
 import { SeoHead } from '@/components/seo/SeoHead';
+import { EmailVerificationModal } from '@/components/auth/EmailVerificationModal';
 import type { UserRole, SkillCategory } from '@/types';
 
 const availableSkills: { label: string; value: SkillCategory }[] = [
@@ -43,8 +46,17 @@ export const AuthPage: React.FC = () => {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [verificationEmailSent, setVerificationEmailSent] = useState<string | null>(null);
+  const [showVerificationModal, setShowVerificationModal] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [oauthProviderLoading, setOauthProviderLoading] = useState<'google' | 'github' | null>(null);
+  const errorBannerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (error) {
+      errorBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [error]);
 
   const redirectTo =
     (location.state as { from?: string } | null)?.from || '/dashboard';
@@ -59,6 +71,7 @@ export const AuthPage: React.FC = () => {
     e.preventDefault();
     setError(null);
     setVerificationEmailSent(null);
+    setShowVerificationModal(false);
     setSubmitting(true);
 
     try {
@@ -87,6 +100,7 @@ export const AuthPage: React.FC = () => {
         if (signUpErr) throw signUpErr;
         if (requiresEmailVerification) {
           setVerificationEmailSent(email.trim());
+          setShowVerificationModal(true);
           return;
         }
       }
@@ -178,6 +192,7 @@ export const AuthPage: React.FC = () => {
             onClick={() => {
               setMode('signin');
               setError(null);
+              setShowPassword(false);
             }}
             className={`rounded-lg py-2 text-xs font-medium transition-all ${
               mode === 'signin'
@@ -192,6 +207,7 @@ export const AuthPage: React.FC = () => {
             onClick={() => {
               setMode('signup');
               setError(null);
+              setShowPassword(false);
             }}
             className={`rounded-lg py-2 text-xs font-medium transition-all ${
               mode === 'signup'
@@ -204,7 +220,11 @@ export const AuthPage: React.FC = () => {
         </div>
 
         {error && (
-          <div className="mt-4 flex items-center gap-2 rounded-xl border border-functional-error/30 bg-functional-error-light p-3 text-xs font-semibold text-functional-error">
+          <div
+            ref={errorBannerRef}
+            role="alert"
+            className="mt-4 flex items-center gap-2 rounded-xl border border-functional-error/30 bg-functional-error-light p-3 text-xs font-semibold text-functional-error"
+          >
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
@@ -220,22 +240,33 @@ export const AuthPage: React.FC = () => {
                 </p>
                 <p className="text-typography-slate leading-relaxed">
                   We sent a confirmation link to{' '}
-                  <span className="font-semibold text-typography-navy">
+                  <span className="font-semibold text-typography-navy break-all">
                     {verificationEmailSent}
                   </span>
                   . Click the link in your inbox to activate your profile, then
                   sign in.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('signin');
-                    setVerificationEmailSent(null);
-                  }}
-                  className="inline-flex items-center gap-1 font-semibold text-brand-royal hover:underline"
-                >
-                  Go to Sign In
-                </button>
+                <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowVerificationModal(false);
+                      setMode('signin');
+                      setVerificationEmailSent(null);
+                      setShowPassword(false);
+                    }}
+                    className="inline-flex items-center gap-1 font-semibold text-brand-royal hover:underline"
+                  >
+                    Go to Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowVerificationModal(true)}
+                    className="inline-flex items-center gap-1 font-semibold text-typography-navy hover:text-brand-royal hover:underline"
+                  >
+                    View instructions / Resend
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -395,14 +426,24 @@ export const AuthPage: React.FC = () => {
             <div className="relative">
               <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-typography-muted" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
                 minLength={6}
+                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full rounded-xl border border-surface-border bg-surface-soft py-2.5 pl-10 pr-4 text-sm text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
+                className="w-full rounded-xl border border-surface-border bg-surface-soft py-2.5 pl-10 pr-10 text-sm text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-typography-muted hover:text-typography-navy transition-colors"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
           </div>
 
@@ -528,7 +569,7 @@ export const AuthPage: React.FC = () => {
       </div>
     </div>
 
-    {/* Discreet Auth Footer */}
+      {/* Discreet Auth Footer */}
       <footer className="pt-8 text-center text-xs text-typography-muted space-x-2">
         <span>&copy; {new Date().getFullYear()} IDEORA &bull; Where ideas find their builders.</span>
         <span>&bull;</span>
@@ -540,6 +581,19 @@ export const AuthPage: React.FC = () => {
           Terms of Service
         </Link>
       </footer>
+
+      <EmailVerificationModal
+        isOpen={showVerificationModal && Boolean(verificationEmailSent)}
+        email={verificationEmailSent ?? ''}
+        onClose={() => setShowVerificationModal(false)}
+        onGoToSignIn={() => {
+          setShowVerificationModal(false);
+          setMode('signin');
+          setError(null);
+          setShowPassword(false);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
     </div>
   );
 };

@@ -330,6 +330,36 @@ export async function signUpWithEmail(
 }
 
 /**
+ * Resend the signup confirmation email for an unverified account.
+ */
+export async function resendSignupVerificationEmail(
+  email: string
+): Promise<{ error: Error | null }> {
+  try {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      return { error: new Error('Email address is required.') };
+    }
+
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: trimmedEmail,
+      options: {
+        emailRedirectTo: `${getAuthBaseUrl()}/dashboard`,
+      },
+    });
+
+    return {
+      error: error
+        ? new Error(error.message || 'Unable to resend verification email.')
+        : null,
+    };
+  } catch (err) {
+    return { error: err as Error };
+  }
+}
+
+/**
  * Sanitize an internal redirect path to prevent open-redirect vulnerabilities.
  * Only relative paths starting with a single '/' are permitted.
  */
