@@ -19,6 +19,7 @@ import { IdeoraLogo } from '@/components/IdeoraLogo';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { EmailVerificationModal } from '@/components/auth/EmailVerificationModal';
 import { getLastAuthMethod, type AuthMethod } from '@/utils/lastAuthMethod';
+import { markPendingSignupTour } from '@/utils/oraTour';
 import type { UserRole, SkillCategory } from '@/types';
 
 const availableSkills: { label: string; value: SkillCategory }[] = [
@@ -100,6 +101,7 @@ export const AuthPage: React.FC = () => {
           bio,
         });
         if (signUpErr) throw signUpErr;
+        markPendingSignupTour();
         if (requiresEmailVerification) {
           setVerificationEmailSent(email.trim());
           setShowVerificationModal(true);

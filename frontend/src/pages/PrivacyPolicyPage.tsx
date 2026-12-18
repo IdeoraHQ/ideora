@@ -9,7 +9,7 @@ interface PolicySection {
   content: React.ReactNode;
 }
 
-const LAST_UPDATED = 'November 13, 2026';
+const LAST_UPDATED = 'December 18, 2026';
 
 const sections: PolicySection[] = [
   {
@@ -152,7 +152,17 @@ const sections: PolicySection[] = [
             verification).
           </li>
           <li>
-            <strong>Vercel:</strong> Hosts and delivers the IDEORA web frontend over HTTPS.
+            <strong>Vercel:</strong> Hosts and delivers the IDEORA web frontend and serverless
+            API routes over HTTPS.
+          </li>
+          <li>
+            <strong>Resend:</strong> Delivers transactional account, security, collaboration, and
+            notification emails according to your email preferences.
+          </li>
+          <li>
+            <strong>Groq:</strong> Powers the optional ORA AI assistant when you interact with it
+            and assists automated safety screening on public submissions (excluding private 1:1
+            direct messages).
           </li>
           <li>
             <strong>Google Fonts:</strong> Serves the <code>Outfit</code> web typeface used in
@@ -169,8 +179,57 @@ const sections: PolicySection[] = [
     ),
   },
   {
+    id: 'safety-moderation-and-restrictions',
+    title: '7. Safety Moderation, Account Suspensions & Bans',
+    content: (
+      <>
+        <p>
+          To protect founders and builders on IDEORA, we process safety and moderation signals
+          to prevent abuse and enforce our{' '}
+          <Link
+            to="/terms#moderation-and-termination"
+            className="font-semibold text-brand-royal hover:underline"
+          >
+            Terms of Service (Section 7)
+          </Link>
+          .
+        </p>
+        <p>
+          <strong>Reasons an Account May Be Warned, Suspended, or Banned:</strong> Account
+          restrictions apply only for clear policy or security violations, including spam or
+          automated scraping, scams/fraud/phishing, harassment or hate speech, sexually explicit
+          or violent/self-harm/illegal content, impersonation, attempting to bypass database or
+          platform security controls (RLS/privilege abuse), repeated violations after prior
+          warnings, or creating new accounts to evade an existing suspension or ban.
+        </p>
+        <ul className="list-disc pl-5 space-y-2">
+          <li>
+            <strong>Public Content Screening vs. Private Messages:</strong> Public ideas,
+            comments, and profile fields may be evaluated by automated AI moderation and reviewed
+            by MFA-verified human administrators. <strong>Private 1:1 direct messages are not
+            scanned by automated AI moderation</strong> and are reviewed only when reported by a
+            conversation participant.
+          </li>
+          <li>
+            <strong>Human Approval for Permanent Bans:</strong> Automated systems may hold
+            flagged public content for review, issue a warning, or trigger a temporary timed
+            suspension on high-confidence violations, but <strong>permanent account bans always
+            require human administrator approval</strong>.
+          </li>
+          <li>
+            <strong>Records We Retain &amp; Appeals:</strong> When moderation action is taken, we
+            record the account status (<code>active</code>, <code>suspended</code>, or{' '}
+            <code>banned</code>), restriction reason, suspension expiry timestamp (if temporary),
+            audit trail, and any review/appeal request you submit so we can resolve appeals fairly
+            and prevent ban evasion.
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
     id: 'sharing-and-disclosure',
-    title: '7. Information Sharing & Disclosure',
+    title: '8. Information Sharing & Disclosure',
     content: (
       <>
         <p>
@@ -187,7 +246,7 @@ const sections: PolicySection[] = [
   },
   {
     id: 'retention-and-deletion',
-    title: '8. Data Retention & Account Deletion',
+    title: '9. Data Retention & Account Deletion',
     content: (
       <>
         <p>
@@ -216,7 +275,7 @@ const sections: PolicySection[] = [
   },
   {
     id: 'your-rights',
-    title: '9. Your Privacy Rights',
+    title: '10. Your Privacy Rights',
     content: (
       <>
         <p>
@@ -233,7 +292,7 @@ const sections: PolicySection[] = [
   },
   {
     id: 'cookies-and-analytics',
-    title: '10. Cookies, Local Storage & Analytics',
+    title: '11. Cookies, Local Storage & Analytics',
     content: (
       <>
         <p>
@@ -241,15 +300,18 @@ const sections: PolicySection[] = [
           behavioral analytics trackers (such as Google Analytics or ad pixels).
         </p>
         <p>
-          Essential browser storage managed by Supabase Auth is used strictly to maintain your
-          authenticated session and keep you signed in securely.
+          Essential browser storage (<code>localStorage</code> and <code>sessionStorage</code>)
+          is used strictly for core product functionality: maintaining your Supabase Auth
+          session, remembering your display theme preference, indicating the most recent sign-in
+          method used on your device (without storing credentials or personal details), and
+          remembering whether you completed or skipped the ORA guided tour.
         </p>
       </>
     ),
   },
   {
     id: 'international-transfers',
-    title: '11. International Data Transfers & Children’s Privacy',
+    title: '12. International Data Transfers & Children’s Privacy',
     content: (
       <>
         <p>
@@ -269,7 +331,7 @@ const sections: PolicySection[] = [
   },
   {
     id: 'changes-and-contact',
-    title: '12. Policy Updates & Contact Information',
+    title: '13. Policy Updates & Contact Information',
     content: (
       <>
         <p>

@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { PlusCircle, Sparkles } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { triggerOraTourReplay } from '@/utils/oraTour';
 
 export const WelcomeSection: React.FC = () => {
   const { profile } = useAuth();
@@ -26,7 +27,15 @@ export const WelcomeSection: React.FC = () => {
           </p>
         </div>
 
-        <div className="shrink-0">
+        <div className="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <button
+            type="button"
+            onClick={triggerOraTourReplay}
+            className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl border border-brand-pale bg-brand-ice/70 px-4 py-2.5 text-xs sm:text-sm font-semibold text-brand-royal hover:bg-brand-ice transition-colors"
+          >
+            <Sparkles className="h-4 w-4" />
+            <span>Tour with ORA</span>
+          </button>
           <Link
             to="/ideas/new"
             className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-brand-royal px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-md shadow-brand-royal/20 hover:bg-brand-deep active:scale-95 transition-all"

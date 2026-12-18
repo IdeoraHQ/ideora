@@ -9,7 +9,7 @@ interface TermsSection {
   content: React.ReactNode;
 }
 
-const LAST_UPDATED = 'November 13, 2026';
+const LAST_UPDATED = 'December 18, 2026';
 
 const sections: TermsSection[] = [
   {
@@ -123,30 +123,101 @@ const sections: TermsSection[] = [
     title: '6. Prohibited Activities & Misuse',
     content: (
       <>
-        <p>When using IDEORA, you agree not to:</p>
+        <p>
+          To keep IDEORA trustworthy and safe for founders and builders, you agree{' '}
+          <strong>not</strong> to engage in any of the following activities across ideas,
+          comments, profiles, collaboration requests, projects, or direct messages:
+        </p>
         <ul className="list-disc pl-5 space-y-2">
-          <li>Post unlawful, fraudulent, defamatory, harassing, hateful, or infringing content.</li>
-          <li>Spam users with unsolicited commercial promotions, phishing links, or automated scraping.</li>
-          <li>Attempt to bypass Row-Level Security (RLS), escalate account privileges, abuse reporting workflows, or interfere with platform infrastructure.</li>
-          <li>Submit false abuse reports or create duplicate accounts to evade a suspension or ban.</li>
+          <li>
+            <strong>Spam &amp; Automated Abuse:</strong> Posting repetitive or unsolicited
+            commercial promotions, referral spam, bulk unsolicited messaging, or running
+            automated scrapers or bots.
+          </li>
+          <li>
+            <strong>Scams, Fraud &amp; Phishing:</strong> Sharing deceptive financial or
+            employment schemes, phishing links, credential-harvesting pages, malware, or
+            fraudulent solicitations.
+          </li>
+          <li>
+            <strong>Harassment, Hate Speech &amp; Abusive Conduct:</strong> Engaging in targeted
+            harassment, bullying, hate speech, threats, discrimination, or doxxing against any
+            user or group.
+          </li>
+          <li>
+            <strong>Explicit, Violent, Illegal, or Infringing Content:</strong> Publishing
+            sexually explicit content, graphic violence, self-harm promotion, unlawful or
+            dangerous instructions, or material that infringes another party&rsquo;s
+            intellectual property or privacy rights.
+          </li>
+          <li>
+            <strong>Impersonation &amp; Deception:</strong> Impersonating another person,
+            organization, or IDEORA administrator/staff member, or falsifying credentials and
+            affiliations to mislead collaborators.
+          </li>
+          <li>
+            <strong>Security Abuse &amp; Ban Evasion:</strong> Attempting to bypass Row-Level
+            Security (RLS), access controls, or rate limits; escalating privileges without
+            authorization; submitting false abuse reports; or creating duplicate accounts to
+            evade a warning, suspension, or ban.
+          </li>
         </ul>
       </>
     ),
   },
   {
     id: 'moderation-and-termination',
-    title: '7. Reporting, Moderation & Account Suspension',
+    title: '7. Reporting, Moderation, Account Suspensions & Bans',
     content: (
       <>
         <p>
           Users may report ideas, comments, profiles, or projects that violate these Terms.
-          IDEORA administrators review reports and may approve, reject, or remove content, or
-          suspend or ban accounts where reasonably necessary to protect platform integrity and
-          user safety.
+          IDEORA also uses automated safety screening on public submissions (ideas, comments,
+          and profile details) alongside human administrator review to detect policy violations
+          early. <strong>Private 1:1 direct messages are not scanned by automated AI moderation</strong>{' '}
+          and are only reviewed if a participant submits a report.
         </p>
         <p>
-          If your account is suspended or banned, restricted actions across the platform may be
-          disabled. You may stop using IDEORA at any time.
+          <strong>Why an Account May Be Warned, Suspended, or Banned:</strong> Accounts may be
+          restricted if a user commits a severe violation of Section 6 (such as scams, fraud,
+          phishing, threats, self-harm/violent/illegal content, explicit abuse, or security
+          attacks), accumulates repeated policy violations after receiving formal warnings, or
+          attempts to evade an existing restriction with duplicate accounts.
+        </p>
+        <ul className="list-disc pl-5 space-y-2">
+          <li>
+            <strong>Content Hold (Pending Review):</strong> Borderline or flagged public content
+            may be temporarily held from public visibility while a human administrator reviews it.
+          </li>
+          <li>
+            <strong>Formal Warning:</strong> Minor or first-time infractions may result in
+            content removal and a formal warning notice recorded on the account.
+          </li>
+          <li>
+            <strong>Temporary Account Suspension:</strong> Serious or repeated violations can
+            trigger a time-limited suspension during which posting, messaging, and collaboration
+            actions are disabled until the suspension expires or is lifted by an administrator.
+          </li>
+          <li>
+            <strong>Permanent Account Ban:</strong> Severe, persistent, or malicious violations
+            (including ban evasion or confirmed fraud/safety threats) may result in permanent
+            account termination. <strong>Permanent bans always require human administrator
+            approval</strong> &mdash; automated moderation systems never permanently ban an
+            account on their own.
+          </li>
+        </ul>
+        <p>
+          <strong>Appeals &amp; Account Review:</strong> Whenever an account is warned,
+          suspended, or banned, we notify you of the reason and restriction status. If you
+          believe a moderation decision or suspension was made in error, you can submit an
+          account review request directly from the restriction screen or contact us at{' '}
+          <a
+            href="mailto:hello@ideorahq.top"
+            className="font-semibold text-brand-royal hover:underline"
+          >
+            hello@ideorahq.top
+          </a>{' '}
+          for human administrator review. You may stop using IDEORA at any time.
         </p>
       </>
     ),

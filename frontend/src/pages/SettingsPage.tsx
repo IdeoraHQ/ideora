@@ -16,10 +16,12 @@ import {
   Mail,
   Eye,
   EyeOff,
+  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { ThemeToggle } from '@/components/common';
 import { sanitizeExternalUrl } from '@/utils/url';
+import { triggerOraTourReplay } from '@/utils/oraTour';
 import { supabase } from '@/services/supabase/client';
 import {
   updateCurrentProfile,
@@ -948,6 +950,26 @@ export const SettingsPage: React.FC = () => {
         <h2 className="text-lg font-semibold text-typography-navy font-heading">
           Account Management
         </h2>
+
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-brand-pale bg-brand-ice/40 p-4">
+          <div>
+            <p className="text-sm font-semibold text-typography-navy flex items-center gap-1.5">
+              <Sparkles className="h-4 w-4 text-brand-royal" />
+              <span>ORA Guided Website Tour</span>
+            </p>
+            <p className="text-xs text-typography-slate">
+              Let ORA walk you through Workspace Overview, Explore Ideas, Ideora Match, People Discovery, and Projects.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={triggerOraTourReplay}
+            className="inline-flex items-center gap-2 rounded-xl border border-brand-royal/30 bg-surface-white px-4 py-2 text-xs font-semibold text-brand-royal hover:bg-brand-ice/60 transition-colors"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Replay ORA Tour</span>
+          </button>
+        </div>
 
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-surface-border bg-surface-soft p-4">
           <div>

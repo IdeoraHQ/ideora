@@ -6,6 +6,7 @@ import { ThemeProvider } from '@/context/ThemeContext';
 import { AppRoutes } from '@/routes';
 import { ContextualFeedbackPrompt } from '@/components/feedback/ContextualFeedbackPrompt';
 import { FloatingAiLauncher } from '@/components/ai/FloatingAiLauncher';
+import { OraOnboardingTour } from '@/components/onboarding/OraOnboardingTour';
 
 const ScrollToTop: React.FC = () => {
   const { pathname } = useLocation();
@@ -25,6 +26,7 @@ export const App: React.FC = () => {
         <PresenceProvider>
           <ThemeProvider>
             <AppRoutes />
+            <OraOnboardingTour />
             <FloatingAiLauncher />
             <ContextualFeedbackPrompt />
           </ThemeProvider>
