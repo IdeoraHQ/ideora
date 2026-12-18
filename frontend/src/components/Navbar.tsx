@@ -23,7 +23,7 @@ import {
   fetchUserNotifications,
   markNotificationAsRead,
   markAllNotificationsAsRead,
-} from '@/services/api';
+} from '@/services/api/notifications';
 import type { NotificationItem } from '@/types';
 
 export const Navbar: React.FC = () => {

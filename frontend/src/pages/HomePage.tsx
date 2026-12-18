@@ -29,7 +29,7 @@ import {
   fetchPlatformStats,
   fetchFeaturedCaseStudy,
   type PlatformStats,
-} from '@/services/api';
+} from '@/services/api/ideas';
 
 function resolveSafeSpotlightHref(rawUrl: string): {
   type: 'internal' | 'external';
@@ -250,7 +250,7 @@ export const HomePage: React.FC = () => {
                   <div className="h-2.5 w-2.5 rounded-full bg-functional-warning/80" />
                   <div className="h-2.5 w-2.5 rounded-full bg-functional-success/80" />
                 </div>
-                <span className="text-[11px] font-medium text-typography-muted bg-surface-soft px-3 py-1 rounded-full border border-surface-border">
+                <span className="text-[11px] font-medium text-typography-slate bg-surface-soft px-3 py-1 rounded-full border border-surface-border">
                   ideorahq.top / workspace
                 </span>
               </div>
@@ -260,7 +260,7 @@ export const HomePage: React.FC = () => {
                 <p className="text-base font-semibold text-typography-navy font-heading">
                   Welcome back, Builder! 👋
                 </p>
-                <p className="text-xs text-typography-muted">Great ideas are better together.</p>
+                <p className="text-xs text-typography-slate">Great ideas are better together.</p>
               </div>
 
               {/* 3 Live Metric Mini-Cards */}
@@ -720,7 +720,7 @@ export const HomePage: React.FC = () => {
             <h2 className="text-2xl sm:text-3xl font-light font-heading tracking-tight">
               Join a community of innovators and builders
             </h2>
-            <p className="text-xs sm:text-sm text-white/80 font-normal leading-relaxed">
+            <p className="text-xs sm:text-sm text-white/90 font-normal leading-relaxed">
               Be part of a growing network of creators, developers, and problem solvers.
             </p>
           </div>
@@ -730,7 +730,7 @@ export const HomePage: React.FC = () => {
               <span className="block text-2xl sm:text-3xl font-bold font-heading">
                 {statsLoading ? '-' : `${platformStats?.totalBuilders ?? 0}+`}
               </span>
-              <span className="text-xs text-white/70">Active Members</span>
+              <span className="text-xs text-white/90">Active Members</span>
             </div>
 
             <Link
@@ -815,15 +815,15 @@ export const HomePage: React.FC = () => {
                 <Link to="/about" className="font-semibold text-brand-royal hover:underline">
                   About Ideora
                 </Link>
-                <span className="text-typography-muted">&bull;</span>
+                <span className="text-typography-muted" aria-hidden="true">&bull;</span>
                 <Link to="/privacy" className="font-semibold text-brand-royal hover:underline">
                   Privacy
                 </Link>
-                <span className="text-typography-muted">&bull;</span>
+                <span className="text-typography-muted" aria-hidden="true">&bull;</span>
                 <Link to="/terms" className="font-semibold text-brand-royal hover:underline">
                   Terms
                 </Link>
-                <span className="text-typography-muted">&bull;</span>
+                <span className="text-typography-muted" aria-hidden="true">&bull;</span>
                 <a
                   href="mailto:hello@ideorahq.top"
                   className="inline-flex items-center gap-1 font-semibold text-brand-royal hover:underline"

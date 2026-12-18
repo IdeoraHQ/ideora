@@ -1,0 +1,23 @@
+# Ideora
+
+> Ideora is a collaborative builder network where founders publish unfinished ideas, define open roles, and connect with aligned co-founders and contributors to turn concepts into active projects.
+
+Ideora helps creators overcome stalled builds by pairing public idea teasers (or Protected Teaser Mode blueprints) with transparent role matching, builder discovery, 1:1 conversations, and shared project workspaces.
+
+## Core Pages
+
+- [Home](https://ideorahq.top/): Overview of Ideora, live platform metrics, how collaboration works, and entry points for founders and builders.
+- [Explore Ideas](https://ideorahq.top/explore): Public directory of startup concepts, technical builds, and creative projects with category, stage, and role filters.
+- [Ideora Match](https://ideorahq.top/match): Deterministic skill-and-role matching that pairs builders with open project seats and helps founders invite aligned collaborators.
+- [People Discovery](https://ideorahq.top/people): Directory of discoverable founders and contributors searchable by skills, preferred roles, and availability.
+- [About Ideora](https://ideorahq.top/about): Mission, platform transparency, Protected Teaser Mode overview, and community links.
+
+## Platform Capabilities
+
+- [Sitemap](https://ideorahq.top/sitemap.xml): XML sitemap indexing public Ideora pages.
+- [Robots Policy](https://ideorahq.top/robots.txt): Crawler rules separating public discovery pages from authenticated workspace routes.
+
+## Legal & Policies
+
+- [Privacy Policy](https://ideorahq.top/privacy): Data handling, Google/GitHub OAuth scope, Supabase/Vercel/Resend/Groq service providers, safety moderation, and privacy rights.
+- [Terms of Service](https://ideorahq.top/terms): Idea ownership, limited hosting licence, prohibited conduct, moderation, suspensions, bans, and appeals.

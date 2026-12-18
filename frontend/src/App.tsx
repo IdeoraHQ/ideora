@@ -1,12 +1,36 @@
-import React, { useEffect } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, useLocation } from 'react-router-dom';
-import { AuthProvider } from '@/context/AuthContext';
+import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { PresenceProvider } from '@/context/PresenceContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { AppRoutes } from '@/routes';
-import { ContextualFeedbackPrompt } from '@/components/feedback/ContextualFeedbackPrompt';
 import { FloatingAiLauncher } from '@/components/ai/FloatingAiLauncher';
-import { OraOnboardingTour } from '@/components/onboarding/OraOnboardingTour';
+
+const OraOnboardingTour = lazy(() =>
+  import('@/components/onboarding/OraOnboardingTour').then((mod) => ({
+    default: mod.OraOnboardingTour,
+  }))
+);
+
+const ContextualFeedbackPrompt = lazy(() =>
+  import('@/components/feedback/ContextualFeedbackPrompt').then((mod) => ({
+    default: mod.ContextualFeedbackPrompt,
+  }))
+);
+
+const AuthenticatedOverlays: React.FC = () => {
+  const { isAuthenticated, isRestricted } = useAuth();
+  if (!isAuthenticated || isRestricted) {
+    return null;
+  }
+
+  return (
+    <Suspense fallback={null}>
+      <OraOnboardingTour />
+      <ContextualFeedbackPrompt />
+    </Suspense>
+  );
+};
 
 const ScrollToTop: React.FC = () => {
   const { pathname } = useLocation();
@@ -26,9 +50,8 @@ export const App: React.FC = () => {
         <PresenceProvider>
           <ThemeProvider>
             <AppRoutes />
-            <OraOnboardingTour />
+            <AuthenticatedOverlays />
             <FloatingAiLauncher />
-            <ContextualFeedbackPrompt />
           </ThemeProvider>
         </PresenceProvider>
       </AuthProvider>

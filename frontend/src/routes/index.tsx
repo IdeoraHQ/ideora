@@ -1,45 +1,144 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { MainLayout } from '@/layouts/MainLayout';
-import { DashboardLayout } from '@/layouts/DashboardLayout';
 import { HomePage } from '@/pages/HomePage';
-import { ExplorePage } from '@/pages/ExplorePage';
-import { PeoplePage } from '@/pages/PeoplePage';
-import { IdeoraMatchPage } from '@/pages/IdeoraMatchPage';
-import { AboutPage } from '@/pages/AboutPage';
-import { AuthPage } from '@/pages/AuthPage';
-import { AuthCallbackPage } from '@/pages/AuthCallbackPage';
-import { AccountRestrictedPage } from '@/pages/AccountRestrictedPage';
-import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
-import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
-import { CreateIdeaPage } from '@/pages/CreateIdeaPage';
-import { IdeaDetailPage } from '@/pages/IdeaDetailPage';
-import { DashboardPage } from '@/pages/DashboardPage';
-import { ProfilePage } from '@/pages/ProfilePage';
-import { NotificationsPage } from '@/pages/NotificationsPage';
-import { MessagesPage } from '@/pages/MessagesPage';
-import { ProjectsPage } from '@/pages/ProjectsPage';
-import { ProjectDetailPage } from '@/pages/ProjectDetailPage';
-import { AdminRoute } from '@/components/auth/AdminRoute';
-import { AdminLayout } from '@/layouts/AdminLayout';
-import { AdminOverviewPage } from '@/pages/admin/AdminOverviewPage';
-import { AdminFeedbackPage } from '@/pages/admin/AdminFeedbackPage';
-import { AdminUsersPage } from '@/pages/admin/AdminUsersPage';
-import { AdminIdeasPage } from '@/pages/admin/AdminIdeasPage';
-import { AdminReportsPage } from '@/pages/admin/AdminReportsPage';
-import { AdminProjectsPage } from '@/pages/admin/AdminProjectsPage';
-import { AdminAuditLogsPage } from '@/pages/admin/AdminAuditLogsPage';
-import { AdminSettingsPage } from '@/pages/admin/AdminSettingsPage';
-import { AdminAiConsolePage } from '@/pages/admin/AdminAiConsolePage';
-import { AdminCommunicationsPage } from '@/pages/admin/AdminCommunicationsPage';
-import { AiWorkspacePage } from '@/pages/AiWorkspacePage';
-import { FeedbackPage } from '@/pages/FeedbackPage';
-import { SettingsPage } from '@/pages/SettingsPage';
-import { PrivacyPolicyPage } from '@/pages/PrivacyPolicyPage';
-import { TermsOfServicePage } from '@/pages/TermsOfServicePage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+
+const DashboardLayout = lazy(() =>
+  import('@/layouts/DashboardLayout').then((m) => ({ default: m.DashboardLayout }))
+);
+const AdminRoute = lazy(() =>
+  import('@/components/auth/AdminRoute').then((m) => ({ default: m.AdminRoute }))
+);
+const AdminLayout = lazy(() =>
+  import('@/layouts/AdminLayout').then((m) => ({ default: m.AdminLayout }))
+);
+
+const ExplorePage = lazy(() =>
+  import('@/pages/ExplorePage').then((m) => ({ default: m.ExplorePage }))
+);
+const PeoplePage = lazy(() =>
+  import('@/pages/PeoplePage').then((m) => ({ default: m.PeoplePage }))
+);
+const IdeoraMatchPage = lazy(() =>
+  import('@/pages/IdeoraMatchPage').then((m) => ({ default: m.IdeoraMatchPage }))
+);
+const AboutPage = lazy(() =>
+  import('@/pages/AboutPage').then((m) => ({ default: m.AboutPage }))
+);
+const AuthPage = lazy(() =>
+  import('@/pages/AuthPage').then((m) => ({ default: m.AuthPage }))
+);
+const AuthCallbackPage = lazy(() =>
+  import('@/pages/AuthCallbackPage').then((m) => ({ default: m.AuthCallbackPage }))
+);
+const AccountRestrictedPage = lazy(() =>
+  import('@/pages/AccountRestrictedPage').then((m) => ({
+    default: m.AccountRestrictedPage,
+  }))
+);
+const ForgotPasswordPage = lazy(() =>
+  import('@/pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage }))
+);
+const ResetPasswordPage = lazy(() =>
+  import('@/pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage }))
+);
+const CreateIdeaPage = lazy(() =>
+  import('@/pages/CreateIdeaPage').then((m) => ({ default: m.CreateIdeaPage }))
+);
+const IdeaDetailPage = lazy(() =>
+  import('@/pages/IdeaDetailPage').then((m) => ({ default: m.IdeaDetailPage }))
+);
+const DashboardPage = lazy(() =>
+  import('@/pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const ProfilePage = lazy(() =>
+  import('@/pages/ProfilePage').then((m) => ({ default: m.ProfilePage }))
+);
+const NotificationsPage = lazy(() =>
+  import('@/pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
+);
+const MessagesPage = lazy(() =>
+  import('@/pages/MessagesPage').then((m) => ({ default: m.MessagesPage }))
+);
+const ProjectsPage = lazy(() =>
+  import('@/pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage }))
+);
+const ProjectDetailPage = lazy(() =>
+  import('@/pages/ProjectDetailPage').then((m) => ({ default: m.ProjectDetailPage }))
+);
+const AdminOverviewPage = lazy(() =>
+  import('@/pages/admin/AdminOverviewPage').then((m) => ({
+    default: m.AdminOverviewPage,
+  }))
+);
+const AdminFeedbackPage = lazy(() =>
+  import('@/pages/admin/AdminFeedbackPage').then((m) => ({
+    default: m.AdminFeedbackPage,
+  }))
+);
+const AdminUsersPage = lazy(() =>
+  import('@/pages/admin/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage }))
+);
+const AdminIdeasPage = lazy(() =>
+  import('@/pages/admin/AdminIdeasPage').then((m) => ({ default: m.AdminIdeasPage }))
+);
+const AdminReportsPage = lazy(() =>
+  import('@/pages/admin/AdminReportsPage').then((m) => ({
+    default: m.AdminReportsPage,
+  }))
+);
+const AdminProjectsPage = lazy(() =>
+  import('@/pages/admin/AdminProjectsPage').then((m) => ({
+    default: m.AdminProjectsPage,
+  }))
+);
+const AdminAuditLogsPage = lazy(() =>
+  import('@/pages/admin/AdminAuditLogsPage').then((m) => ({
+    default: m.AdminAuditLogsPage,
+  }))
+);
+const AdminSettingsPage = lazy(() =>
+  import('@/pages/admin/AdminSettingsPage').then((m) => ({
+    default: m.AdminSettingsPage,
+  }))
+);
+const AdminAiConsolePage = lazy(() =>
+  import('@/pages/admin/AdminAiConsolePage').then((m) => ({
+    default: m.AdminAiConsolePage,
+  }))
+);
+const AdminCommunicationsPage = lazy(() =>
+  import('@/pages/admin/AdminCommunicationsPage').then((m) => ({
+    default: m.AdminCommunicationsPage,
+  }))
+);
+const AiWorkspacePage = lazy(() =>
+  import('@/pages/AiWorkspacePage').then((m) => ({ default: m.AiWorkspacePage }))
+);
+const FeedbackPage = lazy(() =>
+  import('@/pages/FeedbackPage').then((m) => ({ default: m.FeedbackPage }))
+);
+const SettingsPage = lazy(() =>
+  import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
+const PrivacyPolicyPage = lazy(() =>
+  import('@/pages/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage }))
+);
+const TermsOfServicePage = lazy(() =>
+  import('@/pages/TermsOfServicePage').then((m) => ({ default: m.TermsOfServicePage }))
+);
+
+const RouteLoadingFallback: React.FC = () => (
+  <div className="min-h-[60vh] bg-surface-soft flex items-center justify-center p-4">
+    <div className="flex flex-col items-center gap-3 rounded-2xl border border-surface-border bg-surface-white px-7 py-6 shadow-sm">
+      <Loader2 className="h-6 w-6 animate-spin text-brand-royal" />
+      <p className="text-xs font-medium text-typography-slate">Loading page...</p>
+    </div>
+  </div>
+);
 
 const PROTECTED_LOADING_GUARD_PREFIXES = [
   '/dashboard',
@@ -90,7 +189,8 @@ const RestrictionGuard: React.FC<{ children: React.ReactNode }> = ({
 export const AppRoutes: React.FC = () => {
   return (
     <RestrictionGuard>
-      <Routes>
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <Routes>
         {/* 1. Dedicated Standalone Authentication & Account Security Pages */}
         <Route path="/auth" element={<AuthPage />} />
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
@@ -171,7 +271,8 @@ export const AppRoutes: React.FC = () => {
         <Route element={<MainLayout />}>
           <Route path="*" element={<NotFoundPage />} />
         </Route>
-      </Routes>
+        </Routes>
+      </Suspense>
     </RestrictionGuard>
   );
 };

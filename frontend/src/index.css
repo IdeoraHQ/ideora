@@ -86,12 +86,12 @@
   /* Typography */
   --color-typography-navy: 20 33 61;
   --color-typography-charcoal: 30 41 59;
-  --color-typography-slate: 100 116 139;
-  --color-typography-muted: 148 163 184;
+  --color-typography-slate: 71 85 105;
+  --color-typography-muted: 100 116 139;
   --color-typography-white: 255 255 255;
 
   /* Functional */
-  --color-functional-success: 22 163 74;
+  --color-functional-success: 21 128 61;
   --color-functional-success-light: 220 252 231;
   --color-functional-warning: 245 158 11;
   --color-functional-warning-light: 254 243 199;
@@ -122,8 +122,8 @@ html[data-theme="dark"],
   /* High-Contrast Readable Typography */
   --color-typography-navy: 241 245 249;
   --color-typography-charcoal: 226 232 240;
-  --color-typography-slate: 148 163 184;
-  --color-typography-muted: 100 116 139;
+  --color-typography-slate: 186 198 214;
+  --color-typography-muted: 148 163 184;
   --color-typography-white: 255 255 255;
 
   /* Functional (Deep tinted badges for dark mode) */
