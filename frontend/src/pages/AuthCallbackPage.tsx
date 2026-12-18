@@ -6,6 +6,12 @@ import { sanitizeRedirectPath } from '@/services/api/auth';
 import { useAuth } from '@/context/AuthContext';
 import { IdeoraLogo } from '@/components/IdeoraLogo';
 import { SeoHead } from '@/components/seo/SeoHead';
+import {
+  clearPendingOAuthMethod,
+  consumePendingOAuthMethod,
+  extractAuthMethodFromSession,
+  saveLastAuthMethod,
+} from '@/utils/lastAuthMethod';
 
 function extractOAuthError(searchParams: URLSearchParams): string | null {
   const hashParams = new URLSearchParams(
@@ -38,6 +44,7 @@ export const AuthCallbackPage: React.FC = () => {
     const completeAuth = async () => {
       const oauthError = extractOAuthError(searchParams);
       if (oauthError) {
+        clearPendingOAuthMethod();
         if (mounted) setError(oauthError);
         return;
       }
@@ -52,6 +59,11 @@ export const AuthCallbackPage: React.FC = () => {
         if (sessionErr) throw sessionErr;
 
         if (existingSession?.user) {
+          const resolvedMethod =
+            consumePendingOAuthMethod() ?? extractAuthMethodFromSession(existingSession);
+          if (resolvedMethod) {
+            saveLastAuthMethod(resolvedMethod);
+          }
           const { restriction } = await refreshProfile();
           if (mounted) {
             navigate(
@@ -68,6 +80,8 @@ export const AuthCallbackPage: React.FC = () => {
           const { data: exchangeData, error: exchangeErr } =
             await supabase.auth.exchangeCodeForSession(code);
 
+          let activeSession = exchangeData?.session ?? null;
+
           if (exchangeErr) {
             // Re-check session in case detectSessionInUrl raced and already consumed the code
             const {
@@ -77,8 +91,15 @@ export const AuthCallbackPage: React.FC = () => {
             if (!retrySession?.user) {
               throw exchangeErr;
             }
-          } else if (!exchangeData.session) {
+            activeSession = retrySession;
+          } else if (!activeSession) {
             throw new Error('Could not establish an authenticated session.');
+          }
+
+          const resolvedMethod =
+            consumePendingOAuthMethod() ?? extractAuthMethodFromSession(activeSession);
+          if (resolvedMethod) {
+            saveLastAuthMethod(resolvedMethod);
           }
 
           const { restriction } = await refreshProfile();
@@ -92,10 +113,12 @@ export const AuthCallbackPage: React.FC = () => {
         }
 
         // 3. No session and no code in URL
+        clearPendingOAuthMethod();
         if (mounted) {
           setError('No active authentication session was found. Please sign in again.');
         }
       } catch (err) {
+        clearPendingOAuthMethod();
         console.error('[IDEORA] OAuth callback error:', err);
         if (mounted) {
           setError(

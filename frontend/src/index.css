@@ -217,6 +217,12 @@ html[data-theme="dark"],
     letter-spacing: inherit;
   }
 
+  /* Suppress duplicate browser-native password reveal/clear icons so custom eye toggles stay clean */
+  input[type="password"]::-ms-reveal,
+  input[type="password"]::-ms-clear {
+    display: none;
+  }
+
   /* Efficient, mobile-friendly scrollbar hiding */
   html, body, #root, .no-scrollbar, [class*="overflow-"] {
     scrollbar-width: none !important; /* Firefox */

@@ -17,6 +17,14 @@ import {
 } from '@/services/api/auth';
 import { invalidateIdeasCache } from '@/services/api/ideas';
 import { onAccountStatusRecheck } from '@/utils/restrictionSignal';
+import {
+  clearPendingOAuthMethod,
+  consumePendingOAuthMethod,
+  extractAuthMethodFromSession,
+  getLastAuthMethod,
+  saveLastAuthMethod,
+  setPendingOAuthMethod,
+} from '@/utils/lastAuthMethod';
 import type { AccountRestrictionInfo, UserProfile } from '@/types';
 
 interface AuthContextValue {
@@ -120,6 +128,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         event === 'USER_UPDATED' ||
         event === 'MFA_CHALLENGE_VERIFIED'
       ) {
+        if (event === 'SIGNED_IN') {
+          const pendingOAuth = consumePendingOAuthMethod();
+          if (pendingOAuth) {
+            saveLastAuthMethod(pendingOAuth);
+          } else if (!getLastAuthMethod()) {
+            const detected = extractAuthMethodFromSession(session);
+            if (detected) {
+              saveLastAuthMethod(detected);
+            }
+          }
+        }
         const result = await getCurrentUserProfile();
         if (mounted) {
           applyAuthState({
@@ -212,6 +231,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const signIn = async (email: string, password: string) => {
     const result = await signInWithEmail(email, password);
     if (!result.error) {
+      saveLastAuthMethod('email');
       applyAuthState({
         profile: result.profile,
         restriction: result.restriction,
@@ -231,6 +251,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       requiresEmailVerification,
     } = await signUpWithEmail(payload);
     if (!error && created) {
+      saveLastAuthMethod('email');
       applyAuthState({
         profile: created,
         restriction: null,
@@ -241,12 +262,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const signInGoogle = async (nextPath?: string) => {
+    setPendingOAuthMethod('google');
     const { error } = await signInWithGoogle(nextPath);
+    if (error) {
+      clearPendingOAuthMethod();
+    }
     return { error };
   };
 
   const signInGithub = async (nextPath?: string) => {
+    setPendingOAuthMethod('github');
     const { error } = await signInWithGithub(nextPath);
+    if (error) {
+      clearPendingOAuthMethod();
+    }
     return { error };
   };
 
