@@ -24,6 +24,7 @@ export interface OraTourStep {
 export const ORA_TOUR_STORAGE_PREFIX = 'ideora:ora_tour:v1:';
 export const ORA_TOUR_PENDING_SIGNUP_KEY = 'ideora:ora_tour:pending_signup';
 export const ORA_TOUR_REPLAY_EVENT = 'ideora:ora-tour:replay';
+export const ORA_TOUR_VISIBILITY_EVENT = 'ideora:ora-tour:visibility';
 export const NEW_ACCOUNT_AUTO_TOUR_WINDOW_MS = 72 * 60 * 60 * 1000;
 
 const INELIGIBLE_TOUR_PREFIXES = [
@@ -255,5 +256,30 @@ export function onOraTourReplay(handler: () => void): () => void {
   window.addEventListener(ORA_TOUR_REPLAY_EVENT, listener);
   return () => {
     window.removeEventListener(ORA_TOUR_REPLAY_EVENT, listener);
+  };
+}
+
+export function emitOraTourVisibility(isOpen: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(
+      new CustomEvent<{ isOpen: boolean }>(ORA_TOUR_VISIBILITY_EVENT, {
+        detail: { isOpen },
+      })
+    );
+  } catch {
+    // Ignore dispatch failures
+  }
+}
+
+export function onOraTourVisibility(handler: (isOpen: boolean) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const listener = (event: Event) => {
+    const isOpen = Boolean((event as CustomEvent<{ isOpen?: boolean }>).detail?.isOpen);
+    handler(isOpen);
+  };
+  window.addEventListener(ORA_TOUR_VISIBILITY_EVENT, listener);
+  return () => {
+    window.removeEventListener(ORA_TOUR_VISIBILITY_EVENT, listener);
   };
 }

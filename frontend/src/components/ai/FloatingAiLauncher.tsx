@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { onOraTourVisibility } from '@/utils/oraTour';
 
 const HIDDEN_PATHS = [
   '/ai',
@@ -16,9 +17,15 @@ export const FloatingAiLauncher: React.FC = () => {
   const { isRestricted } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const [tourOpen, setTourOpen] = useState(false);
+
+  useEffect(() => {
+    return onOraTourVisibility(setTourOpen);
+  }, []);
 
   const isHidden =
     isRestricted ||
+    tourOpen ||
     HIDDEN_PATHS.some(
       (prefix) =>
         location.pathname === prefix || location.pathname.startsWith(`${prefix}/`)

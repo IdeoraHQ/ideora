@@ -8,9 +8,11 @@ import {
   ORA_TOUR_STORAGE_PREFIX,
   clearOraTourStatus,
   consumePendingSignupTour,
+  emitOraTourVisibility,
   getOraTourStatus,
   isOraTourRouteEligible,
   markPendingSignupTour,
+  onOraTourVisibility,
   saveOraTourStatus,
   shouldAutoStartOraTour,
 } from '../src/utils/oraTour.ts';
@@ -210,5 +212,53 @@ describe('ORA Guided Website Tour Configuration & State', () => {
     assert.doesNotThrow(() => clearOraTourStatus('user-42'));
     assert.doesNotThrow(() => markPendingSignupTour());
     assert.equal(consumePendingSignupTour(), false);
+  });
+
+  it('emits and subscribes to tour visibility changes and degrades safely', () => {
+    Reflect.deleteProperty(globalThis, 'window');
+    assert.doesNotThrow(() => emitOraTourVisibility(true));
+    const noopCleanup = onOraTourVisibility(() => {
+      assert.fail('Should not invoke listener when window is missing');
+    });
+    assert.doesNotThrow(() => noopCleanup());
+
+    const listeners = new Map<string, Set<(event: Event) => void>>();
+    const mockWindow = {
+      addEventListener(type: string, cb: (event: Event) => void) {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type)?.add(cb);
+      },
+      removeEventListener(type: string, cb: (event: Event) => void) {
+        listeners.get(type)?.delete(cb);
+      },
+      dispatchEvent(event: Event) {
+        for (const cb of listeners.get(event.type) ?? []) {
+          cb(event);
+        }
+        return true;
+      },
+    };
+    setMockWindow(mockWindow);
+
+    const observed: boolean[] = [];
+    const unsubscribe = onOraTourVisibility((isOpen) => {
+      observed.push(isOpen);
+    });
+
+    emitOraTourVisibility(true);
+    emitOraTourVisibility(false);
+    unsubscribe();
+    emitOraTourVisibility(true);
+
+    assert.deepEqual(observed, [true, false]);
+
+    setMockWindow({
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent() {
+        throw new Error('Dispatch blocked');
+      },
+    });
+    assert.doesNotThrow(() => emitOraTourVisibility(true));
   });
 });
