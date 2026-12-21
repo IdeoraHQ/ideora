@@ -24,6 +24,7 @@ import type { FeaturedCaseStudy, Idea } from '@/types';
 import { useAuth } from '@/context/AuthContext';
 import {
   fetchPublishedIdeas,
+  fetchPublicIdeaTeasers,
   toggleIdeaUpvote,
   fetchUserUpvotedIdeaIds,
   fetchPlatformStats,
@@ -88,9 +89,25 @@ export const HomePage: React.FC = () => {
       if (authLoading) return;
 
       if (!isAuthenticated) {
-        setFeaturedIdeas([]);
-        setUpvotedIds([]);
-        setLoading(false);
+        setLoading(true);
+        try {
+          const { data } = await fetchPublicIdeaTeasers({
+            limit: 6,
+            sortBy: 'trending',
+          });
+          if (isMounted) {
+            setFeaturedIdeas(data || []);
+            setUpvotedIds([]);
+          }
+        } catch (err) {
+          console.error('Failed to load public idea teasers:', err);
+          if (isMounted) {
+            setFeaturedIdeas([]);
+            setUpvotedIds([]);
+          }
+        } finally {
+          if (isMounted) setLoading(false);
+        }
         return;
       }
 
@@ -303,48 +320,32 @@ export const HomePage: React.FC = () => {
                   </Link>
                 </div>
 
-                {!isAuthenticated ? (
+                {topIdea ? (
                   <Link
-                    to="/auth"
-                    className="block rounded-2xl border border-brand-pale bg-brand-ice/45 p-4 hover:border-brand-royal/40 transition-all group space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-white border border-brand-pale px-2.5 py-0.5 text-[10px] font-semibold text-brand-royal">
-                        <Lock className="h-3 w-3" />
-                        <span>Members-Only Preview</span>
-                      </span>
-                      <span className="text-[11px] font-semibold text-brand-royal">
-                        {statsLoading ? '-' : `${platformStats?.totalIdeas ?? 0} Ideas`}
-                      </span>
-                    </div>
-                    <p className="text-sm font-semibold text-typography-navy group-hover:text-brand-royal transition-colors">
-                      Sign in to unlock trending ideas
-                    </p>
-                    <p className="text-xs text-typography-slate leading-relaxed">
-                      Create a free account or sign in to browse {statsLoading ? 'all' : platformStats?.totalIdeas ?? 0} published ideas and {statsLoading ? 'open' : platformStats?.openRoles ?? 0} active roles.
-                    </p>
-                    <div className="pt-1 flex items-center justify-between text-xs font-semibold text-brand-royal">
-                      <span>Join or Sign In</span>
-                      <span className="group-hover:translate-x-0.5 transition-transform">&rarr;</span>
-                    </div>
-                  </Link>
-                ) : topIdea ? (
-                  <Link
-                    to={`/ideas/${topIdea.slug}`}
+                    to={isAuthenticated ? `/ideas/${topIdea.slug}` : '/auth'}
+                    state={isAuthenticated ? undefined : { from: `/ideas/${topIdea.slug}` }}
                     className="block rounded-2xl border border-surface-border bg-surface-soft p-3.5 hover:border-brand-pale transition-all group"
                   >
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-md bg-brand-ice px-2 py-0.5 text-[10px] font-semibold text-brand-royal">
-                        {topIdea.category}
-                      </span>
-                      <span className="text-[11px] text-typography-muted truncate">
-                        by @{topIdea.author?.username || 'founder'}
-                      </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="rounded-md bg-brand-ice px-2 py-0.5 text-[10px] font-semibold text-brand-royal shrink-0">
+                          {topIdea.category}
+                        </span>
+                        <span className="text-[11px] text-typography-muted truncate">
+                          by @{topIdea.author?.username || 'founder'}
+                        </span>
+                      </div>
+                      {!isAuthenticated && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-semibold text-amber-800 shrink-0">
+                          <Lock className="h-2.5 w-2.5" />
+                          <span>Teaser</span>
+                        </span>
+                      )}
                     </div>
-                    <p className="mt-1 text-sm font-semibold text-typography-navy group-hover:text-brand-royal transition-colors truncate">
+                    <p className="mt-1.5 text-sm font-semibold text-typography-navy group-hover:text-brand-royal transition-colors truncate">
                       {topIdea.title}
                     </p>
-                    <p className="mt-0.5 text-xs text-typography-slate line-clamp-1">
+                    <p className="mt-0.5 text-xs text-typography-slate line-clamp-2">
                       {topIdea.summary}
                     </p>
 
@@ -353,14 +354,35 @@ export const HomePage: React.FC = () => {
                         {topIdea.upvotes_count} interested
                       </span>
                       <span className="text-brand-royal font-medium group-hover:translate-x-0.5 transition-transform">
-                        View Initiative &rarr;
+                        {isAuthenticated ? 'View Initiative →' : 'Request Full Idea →'}
                       </span>
                     </div>
                   </Link>
                 ) : (
-                  <div className="rounded-2xl border border-surface-border bg-surface-soft p-4 text-center text-xs text-typography-muted">
-                    No ideas published yet. Be the first!
-                  </div>
+                  <Link
+                    to="/auth"
+                    className="block rounded-2xl border border-brand-pale bg-brand-ice/45 p-4 hover:border-brand-royal/40 transition-all group space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-white border border-brand-pale px-2.5 py-0.5 text-[10px] font-semibold text-brand-royal">
+                        <Lock className="h-3 w-3" />
+                        <span>Teaser Mode Active</span>
+                      </span>
+                      <span className="text-[11px] font-semibold text-brand-royal">
+                        {statsLoading ? '-' : `${platformStats?.totalIdeas ?? 0} Ideas`}
+                      </span>
+                    </div>
+                    <p className="text-sm font-semibold text-typography-navy group-hover:text-brand-royal transition-colors">
+                      Protected ideas, open roles
+                    </p>
+                    <p className="text-xs text-typography-slate leading-relaxed">
+                      Create a free account or sign in to request access to full ideas and collaboration roles.
+                    </p>
+                    <div className="pt-1 flex items-center justify-between text-xs font-semibold text-brand-royal">
+                      <span>Join or Sign In</span>
+                      <span className="group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+                    </div>
+                  </Link>
                 )}
               </div>
             </div>
@@ -461,6 +483,37 @@ export const HomePage: React.FC = () => {
                 />
               ))}
             </div>
+          ) : featuredIdeas.length > 0 ? (
+            <div className="space-y-6">
+              {!isAuthenticated && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-brand-pale bg-brand-ice/45 px-4 py-3 text-xs text-typography-slate">
+                  <div className="flex items-center gap-2">
+                    <Lock className="h-4 w-4 shrink-0 text-brand-royal" />
+                    <span>
+                      <strong className="text-typography-navy">Teaser Mode Preview:</strong>{' '}
+                      Browse safe summaries &amp; open roles below. Sign in and request to collaborate to unlock full idea details &amp; protected blueprints.
+                    </span>
+                  </div>
+                  <Link
+                    to="/auth"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-royal px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-deep transition-colors shrink-0"
+                  >
+                    <span>Sign In Free</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              )}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {featuredIdeas.slice(0, 3).map((idea) => (
+                  <IdeaCard
+                    key={idea.id}
+                    idea={idea}
+                    isUpvoted={upvotedIds.includes(idea.id)}
+                    onToggleUpvote={handleToggleUpvote}
+                  />
+                ))}
+              </div>
+            </div>
           ) : !isAuthenticated ? (
             <div className="rounded-3xl border border-brand-pale bg-gradient-to-br from-brand-ice/60 via-surface-white to-surface-soft p-8 sm:p-10 text-center max-w-2xl mx-auto shadow-2xs space-y-4">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-ice border border-brand-pale text-brand-royal">
@@ -493,17 +546,6 @@ export const HomePage: React.FC = () => {
                   <span>How Ideora Works</span>
                 </Link>
               </div>
-            </div>
-          ) : featuredIdeas.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {featuredIdeas.slice(0, 3).map((idea) => (
-                <IdeaCard
-                  key={idea.id}
-                  idea={idea}
-                  isUpvoted={upvotedIds.includes(idea.id)}
-                  onToggleUpvote={handleToggleUpvote}
-                />
-              ))}
             </div>
           ) : (
             <div className="rounded-2xl border border-surface-border bg-surface-soft p-10 text-center max-w-lg mx-auto">

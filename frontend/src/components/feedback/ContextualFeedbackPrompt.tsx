@@ -7,6 +7,10 @@ import {
   respondToFeedbackPrompt,
   submitFeedback,
 } from '@/services/api/feedback';
+import {
+  fetchPublicPlatformFlags,
+  onPlatformFlagsRefresh,
+} from '@/services/api/platformFlags';
 import type { FeedbackPromptState, FeedbackType } from '@/types';
 
 const EXCLUDED_PATH_PREFIXES = [
@@ -65,6 +69,28 @@ export const ContextualFeedbackPrompt: React.FC = () => {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
+  const [promptEnabled, setPromptEnabled] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const checkFlag = async (force = false) => {
+      const flags = await fetchPublicPlatformFlags({ force });
+      if (active) {
+        setPromptEnabled(flags.feedbackPromptEnabled);
+        if (!flags.feedbackPromptEnabled) {
+          setIsOpen(false);
+        }
+      }
+    };
+    void checkFlag(false);
+    const unsubscribe = onPlatformFlagsRefresh(() => {
+      void checkFlag(true);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
 
   const sessionRecordedForUserRef = useRef<string | null>(null);
   const lastIdeaSlugRecordedRef = useRef<string | null>(null);
@@ -79,6 +105,7 @@ export const ContextualFeedbackPrompt: React.FC = () => {
       setPromptState(latestState);
 
       if (
+        !promptEnabled ||
         dismissedInMemoryRef.current ||
         !graceElapsedRef.current ||
         !isRouteEligible(location.pathname)
@@ -90,7 +117,7 @@ export const ContextualFeedbackPrompt: React.FC = () => {
         setIsOpen(true);
       }
     },
-    [location.pathname]
+    [location.pathname, promptEnabled]
   );
 
   // Reset per-user refs on sign-out / account switch
@@ -110,6 +137,7 @@ export const ContextualFeedbackPrompt: React.FC = () => {
       graceElapsedRef.current = true;
       setPromptState((current) => {
         if (
+          promptEnabled &&
           current &&
           !dismissedInMemoryRef.current &&
           isRouteEligible(location.pathname) &&

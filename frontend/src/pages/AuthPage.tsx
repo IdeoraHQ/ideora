@@ -20,6 +20,11 @@ import { SeoHead } from '@/components/seo/SeoHead';
 import { EmailVerificationModal } from '@/components/auth/EmailVerificationModal';
 import { getLastAuthMethod, type AuthMethod } from '@/utils/lastAuthMethod';
 import { markPendingSignupTour } from '@/utils/oraTour';
+import {
+  DEFAULT_PLATFORM_FLAGS,
+  fetchPublicPlatformFlags,
+  type PublicPlatformFlags,
+} from '@/services/api/platformFlags';
 import type { UserRole, SkillCategory } from '@/types';
 
 const availableSkills: { label: string; value: SkillCategory }[] = [
@@ -53,7 +58,18 @@ export const AuthPage: React.FC = () => {
   const [lastAuthMethod] = useState<AuthMethod | null>(() => getLastAuthMethod());
   const [submitting, setSubmitting] = useState(false);
   const [oauthProviderLoading, setOauthProviderLoading] = useState<'google' | 'github' | null>(null);
+  const [platformFlags, setPlatformFlags] = useState<PublicPlatformFlags>(DEFAULT_PLATFORM_FLAGS);
   const errorBannerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchPublicPlatformFlags().then((flags) => {
+      if (active) setPlatformFlags(flags);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (error) {
@@ -86,6 +102,11 @@ export const AuthPage: React.FC = () => {
           return;
         }
       } else {
+        if (!platformFlags.allowNewRegistrations) {
+          throw new Error(
+            'New account registrations are temporarily paused by an administrator. Existing members can still sign in.'
+          );
+        }
         if (!acceptedTerms) {
           throw new Error(
             'You must accept the Terms of Service and Privacy Policy to create an account.'
@@ -489,7 +510,11 @@ export const AuthPage: React.FC = () => {
             )}
             <button
               type="submit"
-              disabled={submitting || oauthProviderLoading !== null}
+              disabled={
+                submitting ||
+                oauthProviderLoading !== null ||
+                (mode === 'signup' && !platformFlags.allowNewRegistrations)
+              }
               className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-brand-royal px-5 py-3 text-sm font-semibold text-white shadow-md shadow-brand-royal/20 hover:bg-brand-deep transition-all disabled:opacity-60"
             >
               <span>
@@ -497,7 +522,9 @@ export const AuthPage: React.FC = () => {
                   ? 'Authenticating...'
                   : mode === 'signin'
                     ? 'Sign In'
-                    : 'Create Builder Account'}
+                    : !platformFlags.allowNewRegistrations
+                      ? 'Registrations Temporarily Paused'
+                      : 'Create Builder Account'}
               </span>
               <ArrowRight className="h-4 w-4" />
             </button>

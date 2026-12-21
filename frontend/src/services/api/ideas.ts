@@ -99,6 +99,11 @@ export async function fetchPublishedIdeas(
     }
 
     let results = (data as unknown as IdeaWithRelations[]) || [];
+    // Stage 1 Teaser Lock: never keep full descriptions in feed lists
+    results = results.map((idea) => ({
+      ...idea,
+      description: '',
+    }));
     if (filter.roleCategory && filter.roleCategory !== 'all') {
       results = results.filter((idea) =>
         Boolean(idea.rolesNeeded?.some((r) => r.category === filter.roleCategory))
@@ -164,7 +169,12 @@ export async function fetchIdeaBySlug(
     const { data, error } = await query.single();
 
     if (error) throw error;
-    return { data: (data as unknown as IdeaWithRelations) || null, error: null };
+    if (!data) return { data: null, error: null };
+    // Stage 1 Teaser Lock: full description is loaded exclusively via get_idea_full_details
+    return {
+      data: { ...(data as unknown as IdeaWithRelations), description: '' },
+      error: null,
+    };
   } catch (err) {
     return { data: null, error: err as Error };
   }
@@ -214,6 +224,10 @@ export async function createIdea(
         collaboration_type: payload.collaboration_type,
         tags: payload.tags,
         is_protected: Boolean(payload.is_protected),
+        require_view_approval:
+          payload.require_view_approval !== undefined
+            ? Boolean(payload.require_view_approval)
+            : true,
       })
       .select()
       .single();
@@ -354,6 +368,9 @@ export async function updateIdea(
     if (payload.status !== undefined) updateData.status = payload.status;
     if (payload.tags !== undefined) updateData.tags = payload.tags;
     if (payload.is_protected !== undefined) updateData.is_protected = payload.is_protected;
+    if (payload.require_view_approval !== undefined) {
+      updateData.require_view_approval = payload.require_view_approval;
+    }
 
     const { data, error } = await supabase
       .from('ideas')
@@ -683,6 +700,142 @@ export async function createIdeaComment(
     return { data: finalComment, error: null };
   } catch (err) {
     return { data: null, error: err as Error };
+  }
+}
+
+export interface PublicIdeaTeaserRow {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  category: string;
+  collaboration_type: Database['public']['Enums']['collaboration_type'];
+  status: IdeaStatus;
+  tags: string[] | null;
+  upvotes_count: number | null;
+  is_protected: boolean | null;
+  is_community_starter: boolean | null;
+  created_at: string;
+  updated_at: string;
+  author_id: string | null;
+  author_username: string | null;
+  author_full_name: string | null;
+  author_avatar_url: string | null;
+  roles_needed: Array<{
+    id: string;
+    idea_id?: string;
+    role_title: string;
+    category: string;
+    spots_available: number;
+    spots_filled: number;
+  }> | null;
+}
+
+export function mapPublicIdeaTeaserRow(row: PublicIdeaTeaserRow): IdeaWithRelations {
+  const safeRoles: RoleRow[] = (row.roles_needed || []).map((r) => ({
+    id: r.id,
+    idea_id: r.idea_id || row.id,
+    role_title: r.role_title,
+    category: r.category,
+    spots_available: Number(r.spots_available ?? 1),
+    spots_filled: Number(r.spots_filled ?? 0),
+    description: null,
+    created_at: row.created_at,
+  }));
+
+  const author =
+    row.author_id && row.author_username
+      ? ({
+          id: row.author_id,
+          username: row.author_username,
+          full_name: row.author_full_name || row.author_username,
+          avatar_url: row.author_avatar_url,
+          bio: null,
+          role: 'founder',
+          skills: [],
+          interests: [],
+          preferred_roles: [],
+          looking_to_contribute: null,
+          collaboration_goals: null,
+          github_url: null,
+          linkedin_url: null,
+          website_url: null,
+          is_discoverable: false,
+          is_onboarded: true,
+          created_at: row.created_at,
+          updated_at: row.updated_at,
+        } as unknown as ProfileRow)
+      : undefined;
+
+  return {
+    id: row.id,
+    creator_id: row.author_id || '',
+    slug: row.slug,
+    title: row.title,
+    summary: row.summary,
+    // Option A: Never expose full description in public teaser payloads
+    description: '',
+    category: row.category,
+    collaboration_type: row.collaboration_type,
+    status: row.status,
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    upvotes_count: Number(row.upvotes_count ?? 0),
+    comments_count: 0,
+    collaborators_count: 0,
+    is_protected: Boolean(row.is_protected),
+    require_view_approval: true,
+    is_community_starter: Boolean(row.is_community_starter),
+    moderation_status: 'approved',
+    moderation_reason: null,
+    moderated_by: null,
+    moderated_at: null,
+    deleted_at: null,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    author,
+    rolesNeeded: safeRoles,
+  } as IdeaWithRelations;
+}
+
+/**
+ * Fetch safe public idea teasers via SECURITY DEFINER RPC.
+ * Never returns full descriptions, protected blueprints, emails, or comments.
+ */
+export async function fetchPublicIdeaTeasers(
+  options: { limit?: number; sortBy?: 'latest' | 'trending' } = {}
+): Promise<{ data: IdeaWithRelations[]; error: Error | null }> {
+  const limit = options.limit ?? 24;
+  const sortBy = options.sortBy ?? 'latest';
+  const cacheKey = `public_teasers:${sortBy}:${limit}`;
+  const cached = ideasCache.get(cacheKey);
+
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+    return { data: cached.data, error: null };
+  }
+
+  try {
+    const { data, error } = await (
+      supabase.rpc as unknown as (
+        fn: string,
+        args: Record<string, unknown>
+      ) => Promise<{ data: unknown; error: Error | null }>
+    )('get_public_idea_teasers', {
+      p_limit: limit,
+      p_sort: sortBy,
+    });
+
+    if (error) {
+      if (cached) return { data: cached.data, error: null };
+      throw error;
+    }
+
+    const rows = Array.isArray(data) ? (data as PublicIdeaTeaserRow[]) : [];
+    const mapped = rows.map(mapPublicIdeaTeaserRow);
+    ideasCache.set(cacheKey, { data: mapped, timestamp: Date.now() });
+    return { data: mapped, error: null };
+  } catch (err) {
+    if (cached) return { data: cached.data, error: null };
+    return { data: [], error: err as Error };
   }
 }
 

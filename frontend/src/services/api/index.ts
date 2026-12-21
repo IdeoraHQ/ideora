@@ -1,5 +1,6 @@
 export * from './auth';
 export * from './ideas';
+export * from './ideaViewRequests';
 export * from './collaborations';
 export * from './profiles';
 export * from './notifications';
@@ -8,5 +9,6 @@ export * from './projects';
 export * from './admin';
 export * from './feedback';
 export * from './settings';
+export * from './platformFlags';
 export * from './ai';
 export * from './moderation';

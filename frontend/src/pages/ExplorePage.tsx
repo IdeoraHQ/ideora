@@ -16,6 +16,7 @@ import { usePresence } from '@/context/PresenceContext';
 import { SeoHead } from '@/components/seo/SeoHead';
 import {
   fetchPublishedIdeas,
+  fetchPublicIdeaTeasers,
   toggleIdeaUpvote,
   fetchUserUpvotedIdeaIds,
   searchDiscoverablePeople,
@@ -74,11 +75,20 @@ export const ExplorePage: React.FC = () => {
     setLoading(true);
 
     if (!isAuthenticated) {
-      const stats = await fetchPlatformStats();
-      setPlatformStats(stats);
-      setRawIdeas([]);
-      setUpvotedIds([]);
-      setLoading(false);
+      try {
+        const [stats, teasersRes] = await Promise.all([
+          fetchPlatformStats(),
+          fetchPublicIdeaTeasers({ limit: 36, sortBy: 'latest' }),
+        ]);
+        setPlatformStats(stats);
+        setRawIdeas(teasersRes.data || []);
+        setUpvotedIds([]);
+      } catch {
+        setRawIdeas([]);
+        setUpvotedIds([]);
+      } finally {
+        setLoading(false);
+      }
       return;
     }
 
@@ -315,7 +325,7 @@ export const ExplorePage: React.FC = () => {
         </div>
       </div>
 
-      {!authLoading && !isAuthenticated ? (
+      {!authLoading && !isAuthenticated && rawIdeas.length === 0 ? (
         <div className="rounded-3xl border border-surface-border bg-surface-white p-8 sm:p-12 shadow-2xs text-center max-w-2xl mx-auto space-y-6">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-ice border border-brand-pale text-brand-royal">
             <Lock className="h-6 w-6" />
@@ -375,6 +385,26 @@ export const ExplorePage: React.FC = () => {
         </div>
       ) : (
         <>
+          {!authLoading && !isAuthenticated && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-brand-pale bg-brand-ice/45 px-4 py-3 text-xs text-typography-slate">
+              <div className="flex items-center gap-2.5">
+                <Lock className="h-4 w-4 shrink-0 text-brand-royal" />
+                <span>
+                  <strong className="text-typography-navy">Teaser Mode Active:</strong>{' '}
+                  You are viewing safe public summaries and open roles. Sign in and send a collaboration request to unlock full idea details &amp; protected blueprints.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/auth', { state: { from: '/explore' } })}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-royal px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-deep transition-colors shrink-0"
+              >
+                <span>Sign In to Unlock</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* 2. Discovery Shortcuts (Top of page quick toggles with live counts) */}
           <IdeaDiscoveryShortcuts
             activeShortcut={activeShortcut}

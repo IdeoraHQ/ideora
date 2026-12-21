@@ -33,6 +33,7 @@ import {
   RotateCw,
   Lock,
   ShieldCheck,
+  Eye,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { SeoHead } from '@/components/seo/SeoHead';
@@ -42,6 +43,10 @@ import { supabase } from '@/services/supabase/client';
 import {
   fetchIdeaBySlug,
   fetchIdeaProtectedBlueprint,
+  fetchIdeaFullDetails,
+  requestIdeaViewAccess,
+  respondIdeaViewRequest,
+  fetchIdeaViewRequestsForIdea,
   toggleIdeaUpvote,
   fetchUserUpvotedIdeaIds,
   updateIdeaStatus,
@@ -53,6 +58,8 @@ import {
   updateRequestStatus,
   getOrCreateConversation,
   submitModerationAppeal,
+  type IdeaViewRequest,
+  type IdeaViewRequestStatus,
 } from '@/services/api';
 import type {
   Idea,
@@ -115,13 +122,26 @@ export const IdeaDetailPage: React.FC = () => {
   const [editCategory, setEditCategory] = useState('');
   const [editCollabType, setEditCollabType] = useState<CollaborationType>('co_founder');
   const [editIsProtected, setEditIsProtected] = useState(false);
+  const [editAcknowledgedPublicRisk, setEditAcknowledgedPublicRisk] = useState(false);
   const [editProtectedBlueprint, setEditProtectedBlueprint] = useState('');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
-  // Protected Blueprint State
+  // Protected Blueprint & Stage 1 View Lock State
   const [protectedBlueprint, setProtectedBlueprint] = useState<string | null>(null);
   const [blueprintUnlocked, setBlueprintUnlocked] = useState(false);
+  const [ideaFullUnlocked, setIdeaFullUnlocked] = useState(false);
+  const [ideaFullReason, setIdeaFullReason] = useState<string>('locked');
+  const [ideaFullDescription, setIdeaFullDescription] = useState('');
+  const [requireViewApproval, setRequireViewApproval] = useState(true);
+  const [myViewRequestStatus, setMyViewRequestStatus] = useState<IdeaViewRequestStatus | null>(null);
+  const [viewRequests, setViewRequests] = useState<IdeaViewRequest[]>([]);
+  const [showViewRequestModal, setShowViewRequestModal] = useState(false);
+  const [viewRequestMessage, setViewRequestMessage] = useState('');
+  const [submittingViewRequest, setSubmittingViewRequest] = useState(false);
+  const [viewRequestError, setViewRequestError] = useState<string | null>(null);
+  const [viewRequestSuccess, setViewRequestSuccess] = useState<string | null>(null);
+  const [reviewingViewRequestId, setReviewingViewRequestId] = useState<string | null>(null);
 
   // Comment State
   const [commentText, setCommentText] = useState('');
@@ -152,28 +172,54 @@ export const IdeaDetailPage: React.FC = () => {
     setIdea(data);
     setEditTitle(data.title);
     setEditSummary(data.summary);
-    setEditDescription(data.description);
+    setEditDescription('');
     setEditCategory(data.category);
     setEditCollabType(data.collaboration_type);
     setEditIsProtected(Boolean(data.is_protected));
+    setEditAcknowledgedPublicRisk(false);
 
-    const [upvotedIds, commentsRes, requestsRes, blueprintRes] = await Promise.all([
-      fetchUserUpvotedIdeaIds(),
-      fetchIdeaComments(data.id),
-      fetchIdeaRequests(data.id),
-      data.is_protected
-        ? fetchIdeaProtectedBlueprint(data.id)
-        : Promise.resolve({ blueprint: null, unlocked: false, error: null }),
-    ]);
+    const isOwnerOrAdmin =
+      profile?.id === data.creator_id || profile?.role === 'admin';
+
+    const [upvotedIds, commentsRes, requestsRes, blueprintRes, fullDetailsRes, viewReqsRes] =
+      await Promise.all([
+        fetchUserUpvotedIdeaIds(),
+        fetchIdeaComments(data.id),
+        fetchIdeaRequests(data.id),
+        data.is_protected
+          ? fetchIdeaProtectedBlueprint(data.id)
+          : Promise.resolve({ blueprint: null, unlocked: false, error: null }),
+        fetchIdeaFullDetails(data.id),
+        isOwnerOrAdmin
+          ? fetchIdeaViewRequestsForIdea(data.id)
+          : Promise.resolve({ data: [] as IdeaViewRequest[], error: null }),
+      ]);
 
     setIsUpvoted(upvotedIds.includes(data.id));
     if (commentsRes.data) setComments(commentsRes.data);
     if (requestsRes.data) setRequests(requestsRes.data);
-    setProtectedBlueprint(blueprintRes.blueprint);
-    setBlueprintUnlocked(blueprintRes.unlocked);
-    setEditProtectedBlueprint(blueprintRes.blueprint || '');
+
+    const fullData = fullDetailsRes.data;
+    setIdeaFullUnlocked(fullData.unlocked);
+    setIdeaFullReason(fullData.reason);
+    setIdeaFullDescription(fullData.description || '');
+    setRequireViewApproval(fullData.requireViewApproval);
+    setMyViewRequestStatus(fullData.viewRequestStatus);
+    if (fullData.unlocked && fullData.description) {
+      setEditDescription(fullData.description);
+    }
+
+    const resolvedBlueprint =
+      (fullData.unlocked ? fullData.protectedBlueprint : null) ?? blueprintRes.blueprint;
+    const resolvedBlueprintUnlocked = Boolean(
+      (fullData.unlocked && fullData.protectedBlueprint) || blueprintRes.unlocked
+    );
+    setProtectedBlueprint(resolvedBlueprint);
+    setBlueprintUnlocked(resolvedBlueprintUnlocked);
+    setEditProtectedBlueprint(resolvedBlueprint || '');
+    setViewRequests(viewReqsRes.data || []);
     setLoading(false);
-  }, [slug, authLoading, isAuthenticated]);
+  }, [slug, authLoading, isAuthenticated, profile?.id, profile?.role]);
 
   useEffect(() => {
     void loadIdeaData();
@@ -376,6 +422,12 @@ export const IdeaDetailPage: React.FC = () => {
       );
       return;
     }
+    if ((idea.is_protected || requireViewApproval) && !editIsProtected && !editAcknowledgedPublicRisk) {
+      setEditError(
+        'Please acknowledge the warning before turning off Protected Teaser Mode.'
+      );
+      return;
+    }
 
     setIsSavingEdit(true);
     setEditError(null);
@@ -387,6 +439,7 @@ export const IdeaDetailPage: React.FC = () => {
       category: editCategory,
       collaboration_type: editCollabType,
       is_protected: editIsProtected,
+      require_view_approval: editIsProtected,
       protected_blueprint: editIsProtected ? editProtectedBlueprint.trim() : undefined,
     });
 
@@ -418,7 +471,54 @@ export const IdeaDetailPage: React.FC = () => {
       setProtectedBlueprint(null);
       setBlueprintUnlocked(false);
     }
+    setRequireViewApproval(editIsProtected);
+    setIdeaFullDescription(data.description);
     setShowEditModal(false);
+  };
+
+  const handleSubmitViewRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!idea) return;
+    setSubmittingViewRequest(true);
+    setViewRequestError(null);
+    setViewRequestSuccess(null);
+
+    const { data, error } = await requestIdeaViewAccess(idea.id, viewRequestMessage);
+    setSubmittingViewRequest(false);
+
+    if (error || !data) {
+      setViewRequestError(error?.message || 'Unable to submit view request.');
+      return;
+    }
+
+    setMyViewRequestStatus(data.status);
+    setViewRequestSuccess(
+      data.status === 'approved'
+        ? 'Your view access is already approved!'
+        : 'Request sent! The founder will be notified to review your read-only access.'
+    );
+    setViewRequestMessage('');
+    if (data.status === 'approved') {
+      await loadIdeaData();
+    }
+    setTimeout(() => {
+      setShowViewRequestModal(false);
+    }, 900);
+  };
+
+  const handleReviewViewRequest = async (
+    requestId: string,
+    decision: 'approved' | 'declined' | 'revoked'
+  ) => {
+    setReviewingViewRequestId(requestId);
+    const { data, error } = await respondIdeaViewRequest(requestId, decision);
+    setReviewingViewRequestId(null);
+
+    if (!error && data) {
+      setViewRequests((prev) =>
+        prev.map((vr) => (vr.id === requestId ? { ...vr, status: data.status } : vr))
+      );
+    }
   };
 
   const handleReviewRequest = async (
@@ -905,22 +1005,102 @@ export const IdeaDetailPage: React.FC = () => {
           <div className="lg:col-span-8 min-w-0 max-w-full space-y-8">
             {/* 3.1 About this idea */}
             <div className="rounded-3xl border border-surface-border bg-surface-white p-6 sm:p-8 shadow-2xs space-y-6">
-              <div className="pb-4 border-b border-surface-border/70 flex items-center justify-between">
+              <div className="pb-4 border-b border-surface-border/70 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-xl sm:text-2xl font-light text-typography-navy flex items-center gap-2.5">
                   <FileText className="h-5 w-5 text-brand-royal" />
-                  {idea.is_protected ? 'Public Concept Teaser' : 'About This Idea'}
+                  {ideaFullUnlocked ? 'About This Idea' : 'Full Idea Locked (Teaser Mode)'}
                 </h2>
-                <span className="text-xs text-typography-muted">
-                  {idea.is_protected
-                    ? 'Public Teaser & Problem Overview'
-                    : 'Comprehensive Concept Brief'}
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-surface-border bg-surface-soft px-2.5 py-0.5 text-[11px] font-semibold text-typography-slate">
+                  {ideaFullUnlocked ? (
+                    <>
+                      <Eye className="h-3 w-3 text-brand-royal" />
+                      <span>
+                        {ideaFullReason === 'creator'
+                          ? 'Founder View'
+                          : ideaFullReason === 'admin'
+                            ? 'Admin View'
+                            : ideaFullReason === 'collaborator'
+                              ? 'Accepted Collaborator'
+                              : ideaFullReason === 'view_approved'
+                                ? 'Approved to View'
+                                : 'Public Idea'}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="h-3 w-3 text-amber-600" />
+                      <span>Approval Required to Read</span>
+                    </>
+                  )}
                 </span>
               </div>
 
-              {/* Full Idea Description / Public Teaser */}
-              <div className="prose prose-sm max-w-none text-typography-charcoal whitespace-pre-line leading-relaxed text-sm sm:text-base font-normal break-words">
-                {idea.description}
-              </div>
+              {/* Stage 1 Gate: Full Idea Description */}
+              {ideaFullUnlocked ? (
+                <div className="prose prose-sm max-w-none text-typography-charcoal whitespace-pre-line leading-relaxed text-sm sm:text-base font-normal break-words">
+                  {ideaFullDescription}
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-5 sm:p-6 space-y-3 dark:border-amber-600/40 dark:bg-amber-950/20">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                      <Lock className="h-4 w-4" />
+                    </div>
+                    <div className="space-y-1">
+                      <h3 className="text-sm font-semibold text-typography-navy">
+                        Request approval from the founder to read the full idea
+                      </h3>
+                      <p className="text-xs sm:text-sm text-typography-slate leading-relaxed">
+                        Even when signed in, all ideas stay on Teaser Lock until the founder approves your view request. <strong>Granting view access only lets you read the idea</strong> — it does not add you to the project team or commit you to collaborate.
+                      </p>
+                    </div>
+                  </div>
+
+                  {viewRequestSuccess && (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-800">
+                      {viewRequestSuccess}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                    {myViewRequestStatus === 'pending' ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-xl border border-brand-pale bg-surface-white px-4 py-2 text-xs font-semibold text-brand-royal">
+                        <Clock className="h-3.5 w-3.5" />
+                        View Request Pending — Waiting for Founder Approval
+                      </span>
+                    ) : (
+                      <>
+                        {(myViewRequestStatus === 'declined' ||
+                          myViewRequestStatus === 'revoked') && (
+                          <span className="inline-flex items-center gap-1.5 rounded-xl border border-functional-error/30 bg-functional-error-light/60 px-3 py-1.5 text-xs font-semibold text-functional-error">
+                            <XCircle className="h-3.5 w-3.5" />
+                            {myViewRequestStatus === 'revoked'
+                              ? 'View access was revoked'
+                              : 'Previous view request declined'}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setViewRequestError(null);
+                            setViewRequestSuccess(null);
+                            setShowViewRequestModal(true);
+                          }}
+                          className="inline-flex items-center gap-2 rounded-xl bg-brand-royal px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-brand-deep transition-colors"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          <span>
+                            {myViewRequestStatus === 'declined' ||
+                            myViewRequestStatus === 'revoked'
+                              ? 'Request View Access Again'
+                              : 'Request to View Full Idea'}
+                          </span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Protected Full Blueprint Panel */}
               {idea.is_protected && (
@@ -1355,6 +1535,117 @@ export const IdeaDetailPage: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            {/* 3.5A Stage 1: Incoming View Requests (Read-Only Access, Creator Only) */}
+            {isCreator && (
+              <div className="rounded-3xl border border-brand-pale/80 bg-brand-ice/25 p-6 sm:p-8 shadow-2xs space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-2 pb-4 border-b border-brand-pale/70">
+                  <div>
+                    <h2 className="text-xl font-light text-typography-navy flex items-center gap-2.5">
+                      <Eye className="h-5 w-5 text-brand-royal" />
+                      View Requests (Read-Only Access)
+                    </h2>
+                    <p className="mt-1 text-xs text-typography-slate">
+                      Approving view access lets builders read your full idea before deciding to apply — it does <strong>not</strong> fill a role seat or add them to your project team.
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-surface-white border border-brand-pale px-3 py-1 text-xs font-semibold text-brand-royal">
+                    {viewRequests.filter((r) => r.status === 'pending').length} pending
+                  </span>
+                </div>
+
+                {viewRequests.length === 0 ? (
+                  <p className="text-xs text-typography-slate py-2">
+                    No read-only view requests yet. Builders will appear here when they ask to read your full idea.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {viewRequests.map((vr) => (
+                      <div
+                        key={vr.id}
+                        className="rounded-2xl border border-surface-border bg-surface-white p-4 shadow-2xs space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-royal text-white text-xs font-semibold">
+                              {vr.requester?.full_name?.charAt(0) || 'B'}
+                            </div>
+                            <div className="min-w-0">
+                              <Link
+                                to={`/profile/${vr.requester?.username || ''}`}
+                                className="text-sm font-semibold text-typography-navy hover:text-brand-royal truncate block"
+                              >
+                                {vr.requester?.full_name || 'Builder'}
+                              </Link>
+                              <p className="text-[11px] text-typography-muted truncate">
+                                @{vr.requester?.username || 'builder'}
+                                {vr.requester?.skills && vr.requester.skills.length > 0
+                                  ? ` • ${vr.requester.skills.slice(0, 3).join(', ')}`
+                                  : ''}
+                              </p>
+                            </div>
+                          </div>
+
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
+                              vr.status === 'approved'
+                                ? 'bg-functional-success-light text-functional-success'
+                                : vr.status === 'declined' || vr.status === 'revoked'
+                                  ? 'bg-functional-error-light text-functional-error'
+                                  : 'bg-functional-warning-light text-functional-warning'
+                            }`}
+                          >
+                            {vr.status}
+                          </span>
+                        </div>
+
+                        {vr.message && (
+                          <p className="text-xs text-typography-charcoal leading-relaxed bg-surface-soft p-3 rounded-xl border border-surface-border break-words">
+                            {vr.message}
+                          </p>
+                        )}
+
+                        <div className="flex items-center justify-end gap-2">
+                          {vr.status === 'pending' && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={reviewingViewRequestId === vr.id}
+                                onClick={() => handleReviewViewRequest(vr.id, 'declined')}
+                                className="inline-flex items-center gap-1 rounded-xl border border-surface-border bg-surface-soft px-3 py-1.5 text-xs font-medium text-typography-slate hover:bg-functional-error-light hover:text-functional-error transition-colors disabled:opacity-50"
+                              >
+                                <XCircle className="h-3.5 w-3.5" />
+                                Decline
+                              </button>
+                              <button
+                                type="button"
+                                disabled={reviewingViewRequestId === vr.id}
+                                onClick={() => handleReviewViewRequest(vr.id, 'approved')}
+                                className="inline-flex items-center gap-1 rounded-xl bg-brand-royal px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-deep transition-colors disabled:opacity-50"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Approve to View
+                              </button>
+                            </>
+                          )}
+                          {vr.status === 'approved' && (
+                            <button
+                              type="button"
+                              disabled={reviewingViewRequestId === vr.id}
+                              onClick={() => handleReviewViewRequest(vr.id, 'revoked')}
+                              className="inline-flex items-center gap-1 rounded-xl border border-surface-border bg-surface-soft px-3 py-1.5 text-xs font-medium text-typography-slate hover:bg-functional-error-light hover:text-functional-error transition-colors disabled:opacity-50"
+                            >
+                              <Lock className="h-3.5 w-3.5" />
+                              Revoke View Access
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* 3.5 Founder Review Panel (Only visible to the Idea Creator) */}
             {isCreator && (
@@ -1951,6 +2242,84 @@ export const IdeaDetailPage: React.FC = () => {
         </div>
       )}
 
+      {/* ================= MODAL 1B: REQUEST TO VIEW FULL IDEA ================= */}
+      {showViewRequestModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="view-request-modal-title"
+          onClick={() => setShowViewRequestModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-surface-border bg-surface-white p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="view-request-modal-title"
+                  className="text-lg font-semibold text-typography-navy font-heading"
+                >
+                  Request to View Full Idea
+                </h2>
+                <p className="text-xs text-typography-slate mt-0.5 leading-relaxed">
+                  Read-only access lets you review the full concept before deciding whether to apply for a role. It does not join the team.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowViewRequestModal(false)}
+                className="rounded-lg p-1.5 text-typography-muted hover:text-typography-navy hover:bg-surface-soft"
+                aria-label="Close modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitViewRequest} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-typography-navy mb-1">
+                  Short intro note (optional)
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={1000}
+                  value={viewRequestMessage}
+                  onChange={(e) => setViewRequestMessage(e.target.value)}
+                  placeholder="Share a quick line about your background or why you're curious about this idea..."
+                  className="w-full rounded-xl border border-surface-border bg-surface-soft p-3 text-xs text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
+                />
+              </div>
+
+              {viewRequestError && (
+                <div className="rounded-xl border border-functional-error/30 bg-functional-error-light px-3 py-2 text-xs text-functional-error">
+                  {viewRequestError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowViewRequestModal(false)}
+                  className="rounded-xl border border-surface-border bg-surface-soft px-4 py-2 text-xs font-semibold text-typography-slate hover:bg-surface-light"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingViewRequest}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-brand-royal px-4 py-2 text-xs font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                  <span>{submittingViewRequest ? 'Sending...' : 'Send View Request'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* ================= MODAL 2: CREATOR EDIT IDEA ================= */}
       {showEditModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
@@ -2027,19 +2396,43 @@ export const IdeaDetailPage: React.FC = () => {
                   <input
                     type="checkbox"
                     checked={editIsProtected}
-                    onChange={(e) => setEditIsProtected(e.target.checked)}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setEditIsProtected(next);
+                      if (next) setEditAcknowledgedPublicRisk(false);
+                    }}
                     className="mt-0.5 h-4 w-4 rounded border-surface-border text-brand-royal focus:ring-brand-royal"
                   />
                   <div>
                     <span className="text-xs font-semibold text-typography-navy flex items-center gap-1.5">
                       <Lock className="h-3.5 w-3.5 text-brand-royal" />
-                      Protected Teaser Mode
+                      Protected Teaser Mode (Recommended)
                     </span>
                     <span className="block text-[11px] text-typography-slate">
                       Lock the full blueprint below so only accepted collaborators can read it.
                     </span>
                   </div>
                 </label>
+
+                {(idea.is_protected || requireViewApproval) && !editIsProtected && (
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-2 dark:border-amber-600/50 dark:bg-amber-950/30">
+                    <div className="flex items-start gap-2 text-[11px] text-amber-900 dark:text-amber-200">
+                      <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                      <p className="leading-relaxed">
+                        <strong>Warning:</strong> Turning off Protected Teaser Mode will remove your locked blueprint and expose any details you place in the description to signed-in builders without approval.
+                      </p>
+                    </div>
+                    <label className="flex items-start gap-2 cursor-pointer text-[11px] font-medium text-amber-950 dark:text-amber-100">
+                      <input
+                        type="checkbox"
+                        checked={editAcknowledgedPublicRisk}
+                        onChange={(e) => setEditAcknowledgedPublicRisk(e.target.checked)}
+                        className="mt-0.5 h-3.5 w-3.5 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                      />
+                      <span>I understand the risk and want to disable Protected Teaser Mode.</span>
+                    </label>
+                  </div>
+                )}
 
                 {editIsProtected && (
                   <textarea

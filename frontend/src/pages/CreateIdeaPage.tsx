@@ -113,7 +113,8 @@ export const CreateIdeaPage: React.FC = () => {
     } on Ideora.`;
   });
   const [description, setDescription] = useState('');
-  const [isProtected, setIsProtected] = useState(false);
+  const [isProtected, setIsProtected] = useState(true);
+  const [acknowledgedPublicRisk, setAcknowledgedPublicRisk] = useState(false);
   const [protectedBlueprint, setProtectedBlueprint] = useState('');
   const [markAsStarter, setMarkAsStarter] = useState(false);
   const [category, setCategory] = useState(categories[0]);
@@ -309,6 +310,12 @@ export const CreateIdeaPage: React.FC = () => {
         );
         return;
       }
+      if (!isProtected && !acknowledgedPublicRisk) {
+        setError(
+          'Please acknowledge the public visibility warning before publishing without Protected Teaser Mode.'
+        );
+        return;
+      }
     }
 
     const effectiveSummary =
@@ -331,6 +338,7 @@ export const CreateIdeaPage: React.FC = () => {
         status,
         tags: tags.length > 0 ? tags : ['Startup'],
         is_protected: canProtectDraft,
+        require_view_approval: isProtected,
         protected_blueprint: canProtectDraft ? protectedBlueprint : undefined,
         roles_needed: validRoles,
       });
@@ -488,7 +496,7 @@ export const CreateIdeaPage: React.FC = () => {
                   Idea Protection &amp; Visibility Mode
                 </span>
                 <p className="text-[11px] text-typography-slate mt-0.5 leading-relaxed">
-                  Choose whether everyone signed in sees your full brief, or keep sensitive architecture locked behind Protected Teaser Mode until you accept a collaborator.
+                  View Lock (Stage 1) is ON by default — even signed-in builders must request and receive your approval before reading your full idea. Approving view access does not add them to your team.
                 </p>
               </div>
             </div>
@@ -496,39 +504,70 @@ export const CreateIdeaPage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={() => setIsProtected(false)}
-                className={`rounded-xl border p-3.5 text-left transition-all ${
-                  !isProtected
-                    ? 'border-brand-royal bg-brand-ice/60 text-brand-royal shadow-sm'
-                    : 'border-surface-border bg-surface-white text-typography-slate hover:border-brand-light'
-                }`}
-              >
-                <span className="block text-xs font-bold">
-                  Standard Public Workspace
-                </span>
-                <span className="mt-1 block text-[11px] opacity-85">
-                  Full vision and details are visible to signed-in builders.
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsProtected(true)}
+                onClick={() => {
+                  setIsProtected(true);
+                  setAcknowledgedPublicRisk(false);
+                }}
                 className={`rounded-xl border p-3.5 text-left transition-all ${
                   isProtected
                     ? 'border-brand-royal bg-brand-ice/60 text-brand-royal shadow-sm'
                     : 'border-surface-border bg-surface-white text-typography-slate hover:border-brand-light'
                 }`}
               >
-                <span className="flex items-center gap-1.5 text-xs font-bold">
-                  <Lock className="h-3.5 w-3.5" />
-                  Protected Teaser Mode
+                <span className="flex items-center justify-between gap-2 text-xs font-bold">
+                  <span className="flex items-center gap-1.5">
+                    <Lock className="h-3.5 w-3.5" />
+                    Protected Teaser Mode
+                  </span>
+                  <span className="rounded-full bg-brand-royal/15 px-2 py-0.5 text-[10px] font-semibold text-brand-royal">
+                    Recommended
+                  </span>
                 </span>
                 <span className="mt-1 block text-[11px] opacity-85">
                   Show teaser &amp; open roles first; unlock full blueprint only for approved collaborators.
                 </span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => setIsProtected(false)}
+                className={`rounded-xl border p-3.5 text-left transition-all ${
+                  !isProtected
+                    ? 'border-amber-500 bg-amber-50/70 text-amber-900 shadow-sm dark:bg-amber-950/30 dark:text-amber-200 dark:border-amber-500/60'
+                    : 'border-surface-border bg-surface-white text-typography-slate hover:border-amber-400'
+                }`}
+              >
+                <span className="flex items-center gap-1.5 text-xs font-bold">
+                  <AlertCircle className="h-3.5 w-3.5" />
+                  Standard Public Workspace
+                </span>
+                <span className="mt-1 block text-[11px] opacity-85">
+                  Turn off teaser protection and share your full brief with signed-in builders immediately.
+                </span>
+              </button>
             </div>
+
+            {!isProtected && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 space-y-2.5 dark:border-amber-600/50 dark:bg-amber-950/30">
+                <div className="flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                  <p className="leading-relaxed">
+                    <strong>Warning — Unprotected Idea:</strong> Turning off Protected Teaser Mode exposes your full vision, workflow, and details to any signed-in builder without requiring your approval first. Avoid posting confidential IP or trade secrets here, as others could copy or build on them.
+                  </p>
+                </div>
+                <label className="flex items-start gap-2.5 cursor-pointer text-[11px] font-medium text-amber-950 dark:text-amber-100">
+                  <input
+                    type="checkbox"
+                    checked={acknowledgedPublicRisk}
+                    onChange={(e) => setAcknowledgedPublicRisk(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                  />
+                  <span>
+                    I understand the risk of turning off Protected Teaser Mode and want to publish this idea without blueprint protection.
+                  </span>
+                </label>
+              </div>
+            )}
           </div>
 
           {/* Full Description / Public Teaser */}

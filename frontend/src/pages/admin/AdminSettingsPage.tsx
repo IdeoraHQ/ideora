@@ -20,6 +20,7 @@ import {
   previewAdminActivationNudges,
   type AdminIdeaItem,
 } from '@/services/api/admin';
+import { triggerPlatformFlagsRefresh } from '@/services/api/platformFlags';
 import { CustomSelect } from '@/components/common';
 import type {
   ActivationNudgesConfig,
@@ -311,6 +312,7 @@ export const AdminSettingsPage: React.FC = () => {
       return;
     }
 
+    triggerPlatformFlagsRefresh();
     setSaveMsg(`Updated setting "${key}" and recorded audit log.`);
     setReasons((prev) => ({ ...prev, [key]: '' }));
     await loadSettings();
@@ -632,6 +634,16 @@ export const AdminSettingsPage: React.FC = () => {
                       <p className="text-xs text-typography-slate mt-0.5">
                         {setting.description}
                       </p>
+                      {setting.key === 'require_idea_moderation' && (
+                        <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-1 font-medium">
+                          Note: Admin accounts automatically bypass pre-moderation — test this setting using a regular non-admin account.
+                        </p>
+                      )}
+                      {setting.key === 'maintenance_mode' && (
+                        <p className="text-[11px] text-typography-muted mt-1">
+                          Displays a global banner and blocks non-admin writes (ideas, comments, requests). Admin writes stay enabled.
+                        </p>
+                      )}
                     </div>
                   </div>
 

@@ -5,6 +5,7 @@ import { PresenceProvider } from '@/context/PresenceContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { AppRoutes } from '@/routes';
 import { FloatingAiLauncher } from '@/components/ai/FloatingAiLauncher';
+import { MaintenanceBanner } from '@/components/common/MaintenanceBanner';
 
 const OraOnboardingTour = lazy(() =>
   import('@/components/onboarding/OraOnboardingTour').then((mod) => ({
@@ -49,6 +50,7 @@ export const App: React.FC = () => {
       <AuthProvider>
         <PresenceProvider>
           <ThemeProvider>
+            <MaintenanceBanner />
             <AppRoutes />
             <AuthenticatedOverlays />
             <FloatingAiLauncher />

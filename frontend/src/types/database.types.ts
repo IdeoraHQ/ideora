@@ -125,6 +125,7 @@ export interface Database {
           upvotes_count: number;
           collaborators_count: number;
           is_protected: boolean;
+          require_view_approval?: boolean;
           is_community_starter: boolean;
           moderation_status: IdeaModerationStatus;
           moderation_reason: string | null;
@@ -148,6 +149,7 @@ export interface Database {
           upvotes_count?: number;
           collaborators_count?: number;
           is_protected?: boolean;
+          require_view_approval?: boolean;
           is_community_starter?: boolean;
           moderation_status?: IdeaModerationStatus;
           moderation_reason?: string | null;
@@ -171,6 +173,7 @@ export interface Database {
           upvotes_count?: number;
           collaborators_count?: number;
           is_protected?: boolean;
+          require_view_approval?: boolean;
           is_community_starter?: boolean;
           moderation_status?: IdeaModerationStatus;
           moderation_reason?: string | null;

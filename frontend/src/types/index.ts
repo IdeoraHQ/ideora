@@ -34,6 +34,7 @@ export interface CreateIdeaPayload {
   status?: IdeaStatus;
   tags: string[];
   is_protected?: boolean;
+  require_view_approval?: boolean;
   protected_blueprint?: string;
   roles_needed?: Array<{
     role_title: string;
