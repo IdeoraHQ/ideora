@@ -308,19 +308,77 @@ export const HomePage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Trending Ideas preview */}
+              {/* Trending / Admin-Pinned Spotlight preview */}
               <div className="mt-5 space-y-2">
                 <div className="flex items-center justify-between text-xs font-semibold text-typography-navy">
                   <span className="flex items-center gap-1.5">
-                    <TrendingUp className="h-3.5 w-3.5 text-brand-royal" />
-                    Trending Initiative
+                    {featuredCaseStudy ? (
+                      <>
+                        <Award className="h-3.5 w-3.5 text-brand-royal" />
+                        <span className="truncate max-w-[200px]">{featuredCaseStudy.badge}</span>
+                      </>
+                    ) : (
+                      <>
+                        <TrendingUp className="h-3.5 w-3.5 text-brand-royal" />
+                        <span>Trending Initiative</span>
+                      </>
+                    )}
                   </span>
-                  <Link to="/explore" className="text-[11px] text-brand-royal hover:underline flex items-center">
+                  <Link to="/explore" className="text-[11px] text-brand-royal hover:underline flex items-center shrink-0">
                     See all &rarr;
                   </Link>
                 </div>
 
-                {topIdea ? (
+                {featuredCaseStudy ? (() => {
+                  const safeHeroSpotlight = resolveSafeSpotlightHref(featuredCaseStudy.cta_url);
+                  const heroTarget =
+                    safeHeroSpotlight?.type === 'internal'
+                      ? isAuthenticated
+                        ? safeHeroSpotlight.href
+                        : '/auth'
+                      : '/explore';
+                  const heroState =
+                    safeHeroSpotlight?.type === 'internal' && !isAuthenticated
+                      ? { from: safeHeroSpotlight.href }
+                      : undefined;
+
+                  return (
+                    <Link
+                      to={heroTarget}
+                      state={heroState}
+                      className="block rounded-2xl border border-brand-pale bg-brand-ice/35 p-3.5 hover:border-brand-royal/50 transition-all group"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="rounded-md bg-brand-royal/15 px-2 py-0.5 text-[10px] font-semibold text-brand-royal shrink-0">
+                          Top Spotlight
+                        </span>
+                        {(featuredCaseStudy.founder_username || featuredCaseStudy.founder_name) && (
+                          <span className="text-[11px] text-typography-muted truncate">
+                            by{' '}
+                            {featuredCaseStudy.founder_username
+                              ? `@${featuredCaseStudy.founder_username}`
+                              : featuredCaseStudy.founder_name}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1.5 text-sm font-semibold text-typography-navy group-hover:text-brand-royal transition-colors truncate">
+                        {featuredCaseStudy.title}
+                      </p>
+                      <p className="mt-0.5 text-xs text-typography-slate line-clamp-2">
+                        {featuredCaseStudy.subtitle || featuredCaseStudy.outcome}
+                      </p>
+
+                      <div className="mt-2.5 flex items-center justify-between pt-2 border-t border-brand-pale/70 text-[11px] text-typography-muted">
+                        <span className="font-semibold text-brand-royal">
+                          Featured by Admin
+                        </span>
+                        <span className="text-brand-royal font-medium group-hover:translate-x-0.5 transition-transform">
+                          {featuredCaseStudy.cta_label} &rarr;
+                        </span>
+                      </div>
+                    </Link>
+                  );
+                })() : topIdea ? (
                   <Link
                     to={isAuthenticated ? `/ideas/${topIdea.slug}` : '/auth'}
                     state={isAuthenticated ? undefined : { from: `/ideas/${topIdea.slug}` }}

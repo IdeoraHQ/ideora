@@ -825,6 +825,34 @@ export const IdeaDetailPage: React.FC = () => {
 
       {/* Main Container */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-8">
+        {isCreator && viewRequests.some((r) => r.status === 'pending') && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-brand-pale bg-brand-ice/45 px-4 py-3">
+            <div className="flex items-center gap-2.5 text-xs text-typography-navy">
+              <Eye className="h-4 w-4 shrink-0 text-brand-royal" />
+              <span>
+                <strong>
+                  {viewRequests.filter((r) => r.status === 'pending').length} pending view{' '}
+                  {viewRequests.filter((r) => r.status === 'pending').length === 1
+                    ? 'request'
+                    : 'requests'}
+                </strong>{' '}
+                waiting for your approval to read this idea.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                document
+                  .getElementById('view-requests-section')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-royal px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-deep transition-colors shrink-0"
+            >
+              <span>Review Now</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
         {isCreator && idea.moderation_status !== 'approved' && (
           <div className="rounded-2xl border border-amber-200 bg-amber-50/90 p-5 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1538,7 +1566,10 @@ export const IdeaDetailPage: React.FC = () => {
 
             {/* 3.5A Stage 1: Incoming View Requests (Read-Only Access, Creator Only) */}
             {isCreator && (
-              <div className="rounded-3xl border border-brand-pale/80 bg-brand-ice/25 p-6 sm:p-8 shadow-2xs space-y-5">
+              <div
+                id="view-requests-section"
+                className="scroll-mt-24 rounded-3xl border border-brand-pale/80 bg-brand-ice/25 p-6 sm:p-8 shadow-2xs space-y-5"
+              >
                 <div className="flex flex-wrap items-start justify-between gap-2 pb-4 border-b border-brand-pale/70">
                   <div>
                     <h2 className="text-xl font-light text-typography-navy flex items-center gap-2.5">

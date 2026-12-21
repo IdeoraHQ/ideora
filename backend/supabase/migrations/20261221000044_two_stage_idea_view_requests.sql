@@ -155,7 +155,7 @@ BEGIN
     FROM public.profiles
     WHERE id = v_uid;
 
-    INSERT INTO public.notifications (user_id, actor_id, idea_id, type, title, content)
+    INSERT INTO public.notifications (recipient_id, actor_id, idea_id, type, title, content)
     VALUES (
         v_idea.creator_id,
         v_uid,
@@ -228,7 +228,7 @@ BEGIN
     RETURNING * INTO v_result;
 
     IF v_status = 'approved'::public.idea_view_request_status THEN
-        INSERT INTO public.notifications (user_id, actor_id, idea_id, type, title, content)
+        INSERT INTO public.notifications (recipient_id, actor_id, idea_id, type, title, content)
         VALUES (
             v_req.requester_id,
             v_uid,

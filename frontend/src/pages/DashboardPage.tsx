@@ -18,6 +18,8 @@ import {
   MessageSquare,
   Bell,
   FolderGit2,
+  Eye,
+  Lock,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -27,6 +29,8 @@ import {
 import {
   fetchUserIdeas,
   fetchFounderIncomingRequests,
+  fetchFounderViewRequests,
+  respondIdeaViewRequest,
   fetchUserSentRequests,
   fetchPublishedIdeas,
   updateRequestStatus,
@@ -35,6 +39,7 @@ import {
   fetchUserUpvotedIdeaIds,
   toggleIdeaUpvote,
   getOrCreateConversation,
+  type IdeaViewRequest,
 } from '@/services/api';
 import type { Idea, CollaborationRequest, IdeaStatus } from '@/types';
 import { WelcomeSection } from '@/components/dashboard/WelcomeSection';
@@ -66,6 +71,7 @@ export const DashboardPage: React.FC = () => {
 
   const [myIdeas, setMyIdeas] = useState<Idea[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<CollaborationRequest[]>([]);
+  const [founderViewRequests, setFounderViewRequests] = useState<IdeaViewRequest[]>([]);
   const [sentRequests, setSentRequests] = useState<CollaborationRequest[]>([]);
   const [recommendedIdeas, setRecommendedIdeas] = useState<Idea[]>([]);
   const [upvotedIds, setUpvotedIds] = useState<string[]>([]);
@@ -80,9 +86,10 @@ export const DashboardPage: React.FC = () => {
     }
     setLoading(true);
 
-    const [ideasRes, incomingRes, sentRes, recRes, upvotedRes] = await Promise.all([
+    const [ideasRes, incomingRes, viewReqsRes, sentRes, recRes, upvotedRes] = await Promise.all([
       fetchUserIdeas(profile.id),
       fetchFounderIncomingRequests(profile.id),
+      fetchFounderViewRequests(profile.id),
       fetchUserSentRequests(profile.id),
       fetchPublishedIdeas({ sortBy: 'trending' }),
       fetchUserUpvotedIdeaIds(),
@@ -90,6 +97,7 @@ export const DashboardPage: React.FC = () => {
 
     if (ideasRes.data) setMyIdeas(ideasRes.data);
     if (incomingRes.data) setIncomingRequests(incomingRes.data);
+    if (viewReqsRes.data) setFounderViewRequests(viewReqsRes.data);
     if (sentRes.data) setSentRequests(sentRes.data);
     setUpvotedIds(upvotedRes || []);
     if (recRes.data) {
@@ -156,8 +164,29 @@ export const DashboardPage: React.FC = () => {
   // Calculated Metrics
   const activeCollaborationsCount = sentRequests.filter((r) => r.status === 'accepted').length;
   const pendingIncomingCount = incomingRequests.filter((r) => r.status === 'pending').length;
+  const pendingViewRequests = founderViewRequests.filter((r) => r.status === 'pending');
   const activeProjectsCount = myIdeas.filter((i) => i.status === 'in_progress' || i.status === 'launched').length;
   const totalUpvotesCount = myIdeas.reduce((sum, i) => sum + (i.upvotes_count || 0), 0);
+
+  const handleViewRequestAction = async (
+    requestId: string,
+    decision: 'approved' | 'declined' | 'revoked'
+  ) => {
+    setActionLoadingId(requestId);
+    setActionError(null);
+    try {
+      const { data, error } = await respondIdeaViewRequest(requestId, decision);
+      if (error || !data) {
+        setActionError(error?.message || 'Failed to update view request.');
+      } else {
+        setFounderViewRequests((prev) =>
+          prev.map((vr) => (vr.id === requestId ? { ...vr, status: data.status } : vr))
+        );
+      }
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
 
   const handleRequestAction = async (
     requestId: string,
@@ -297,6 +326,82 @@ export const DashboardPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Main Primary Column (8 cols on desktop) */}
           <div className="lg:col-span-8 min-w-0 space-y-6">
+            {/* Quick-approve Stage 1 View Requests without scrolling through Idea pages */}
+            {pendingViewRequests.length > 0 && (
+              <div className="rounded-2xl border border-brand-pale bg-brand-ice/35 p-5 shadow-sm space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-semibold text-typography-navy font-heading flex items-center gap-2">
+                      <Eye className="h-4 w-4 text-brand-royal" />
+                      <span>Pending View Requests ({pendingViewRequests.length})</span>
+                    </h2>
+                    <p className="text-[11px] text-typography-slate mt-0.5">
+                      Approve read-only access right here — this does not add them to your project team.
+                    </p>
+                  </div>
+                </div>
+
+                {actionError && (
+                  <div className="rounded-xl border border-functional-error/30 bg-functional-error-light px-3 py-2 text-xs text-functional-error">
+                    {actionError}
+                  </div>
+                )}
+
+                <div className="space-y-2.5">
+                  {pendingViewRequests.slice(0, 5).map((vr) => (
+                    <div
+                      key={vr.id}
+                      className="rounded-xl border border-surface-border bg-surface-white p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          <Link
+                            to={`/profile/${vr.requester?.username || ''}`}
+                            className="font-semibold text-typography-navy hover:text-brand-royal"
+                          >
+                            {vr.requester?.full_name || 'Builder'}
+                          </Link>
+                          <span className="text-typography-muted">wants to view</span>
+                          <Link
+                            to={vr.idea?.slug ? `/ideas/${vr.idea.slug}` : '/dashboard'}
+                            className="font-semibold text-brand-royal hover:underline truncate max-w-[240px]"
+                          >
+                            {vr.idea?.title || 'your idea'}
+                          </Link>
+                        </div>
+                        {vr.message && (
+                          <p className="text-[11px] text-typography-slate line-clamp-2">
+                            “{vr.message}”
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={actionLoadingId === vr.id}
+                          onClick={() => handleViewRequestAction(vr.id, 'declined')}
+                          className="inline-flex items-center gap-1 rounded-lg border border-surface-border bg-surface-soft px-2.5 py-1.5 text-xs font-medium text-typography-slate hover:bg-functional-error-light hover:text-functional-error transition-colors disabled:opacity-50"
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                          <span>Decline</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actionLoadingId === vr.id}
+                          onClick={() => handleViewRequestAction(vr.id, 'approved')}
+                          className="inline-flex items-center gap-1 rounded-lg bg-brand-royal px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-deep transition-colors disabled:opacity-50"
+                        >
+                          <Lock className="h-3 w-3" />
+                          <span>{actionLoadingId === vr.id ? 'Saving...' : 'Approve to View'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Recent Ideas */}
             <RecentIdeas ideas={myIdeas} loading={loading} />
 

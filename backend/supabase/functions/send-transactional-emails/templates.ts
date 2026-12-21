@@ -31,7 +31,9 @@ export type EmailEventType =
   | 'pending_request_reminder'
   | 'stale_request_followup'
   | 'profile_completion_nudge'
-  | 'draft_idea_reminder';
+  | 'draft_idea_reminder'
+  | 'idea_view_request'
+  | 'idea_view_approved';
 
 export interface OutboxEmailRecord {
   id: string;
@@ -745,6 +747,50 @@ export function renderOutboxEmail(
         ctaLabel: 'View Invitation',
         ctaUrl: buildAppUrl(appBaseUrl, asString(payload.action_path, '/dashboard')),
         footerNote: 'You are receiving this email because collaboration request emails are enabled in your Settings.',
+      });
+    }
+
+    case 'idea_view_request': {
+      const subject = ideaTitle
+        ? `New request to view your idea "${ideaTitle}"`
+        : `${actorName} requested to view your idea on Ideora`;
+      return renderBrandedLayout(subject, appBaseUrl, {
+        badgeLabel: 'View Request',
+        badgeTone: 'brand',
+        heading: 'Request to View Full Idea',
+        greeting: `Hi ${recipientName},`,
+        paragraphs: [
+          asString(
+            payload.summary_line,
+            `${actorDisplay} requested read-only access to view your idea on Ideora.`
+          ),
+          'Approving view access only lets them read the full idea so they can decide whether to apply — it does not add them to your project team or fill any role seat.',
+        ],
+        ctaLabel: 'Review View Request',
+        ctaUrl: buildAppUrl(appBaseUrl, asString(payload.action_path, '/dashboard')),
+        footerNote: 'You can customize activity email notifications anytime in Settings.',
+      });
+    }
+
+    case 'idea_view_approved': {
+      const subject = ideaTitle
+        ? `View access approved for "${ideaTitle}"`
+        : `${actorName} approved your request to view their idea`;
+      return renderBrandedLayout(subject, appBaseUrl, {
+        badgeLabel: 'Access Approved',
+        badgeTone: 'success',
+        heading: 'Full Idea Unlocked',
+        greeting: `Hi ${recipientName},`,
+        paragraphs: [
+          asString(
+            payload.summary_line,
+            `${actorDisplay} approved your request to read the full details of their idea on Ideora.`
+          ),
+          'Open the idea page to read the full concept. If it matches your skills, you can apply for an open role anytime.',
+        ],
+        ctaLabel: 'Read Full Idea',
+        ctaUrl: buildAppUrl(appBaseUrl, asString(payload.action_path, '/dashboard')),
+        footerNote: 'You can customize activity email notifications anytime in Settings.',
       });
     }
 

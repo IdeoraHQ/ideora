@@ -17,6 +17,12 @@ export interface IdeaViewRequest {
     UserProfile,
     'id' | 'username' | 'full_name' | 'avatar_url' | 'skills' | 'role' | 'bio'
   > | null;
+  idea?: {
+    id: string;
+    title: string;
+    slug: string;
+    creator_id?: string;
+  } | null;
 }
 
 export interface IdeaFullDetailsResult {
@@ -171,6 +177,38 @@ export async function fetchIdeaViewRequestsForIdea(
         'id, idea_id, requester_id, message, status, reviewed_by, reviewed_at, created_at, updated_at, requester:profiles!idea_view_requests_requester_id_fkey(id, username, full_name, avatar_url, skills, role, bio)'
       )
       .eq('idea_id', ideaId)
+      .order('created_at', { ascending: false });
+
+    if (error) throw error;
+    return { data: (data as IdeaViewRequest[]) || [], error: null };
+  } catch (err) {
+    return { data: [], error: err as Error };
+  }
+}
+
+/**
+ * List all Stage 1 read-only view requests across ideas owned by a founder.
+ */
+export async function fetchFounderViewRequests(
+  creatorId: string
+): Promise<{ data: IdeaViewRequest[]; error: Error | null }> {
+  try {
+    const { data, error } = await (
+      supabase.from('idea_view_requests' as never) as unknown as {
+        select: (cols: string) => {
+          eq: (col: string, val: string) => {
+            order: (
+              col: string,
+              opts: { ascending: boolean }
+            ) => Promise<{ data: unknown; error: Error | null }>;
+          };
+        };
+      }
+    )
+      .select(
+        'id, idea_id, requester_id, message, status, reviewed_by, reviewed_at, created_at, updated_at, idea:ideas!inner(id, title, slug, creator_id), requester:profiles!idea_view_requests_requester_id_fkey(id, username, full_name, avatar_url, skills, role, bio)'
+      )
+      .eq('idea.creator_id', creatorId)
       .order('created_at', { ascending: false });
 
     if (error) throw error;
