@@ -11,8 +11,12 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  Check,
   Eye,
   EyeOff,
+  ShieldCheck,
+  Users,
+  Rocket,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { IdeoraLogo } from '@/components/IdeoraLogo';
@@ -43,8 +47,10 @@ export const AuthPage: React.FC = () => {
   const { signIn, signUp, signInGoogle, signInGithub } = useAuth();
 
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [signupStep, setSignupStep] = useState<1 | 2>(1);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [role, setRole] = useState<UserRole>('founder');
@@ -55,6 +61,7 @@ export const AuthPage: React.FC = () => {
   const [verificationEmailSent, setVerificationEmailSent] = useState<string | null>(null);
   const [showVerificationModal, setShowVerificationModal] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [lastAuthMethod] = useState<AuthMethod | null>(() => getLastAuthMethod());
   const [submitting, setSubmitting] = useState(false);
   const [oauthProviderLoading, setOauthProviderLoading] = useState<'google' | 'github' | null>(null);
@@ -86,9 +93,48 @@ export const AuthPage: React.FC = () => {
     );
   };
 
+  const validateSignupStep1 = (): string | null => {
+    if (!platformFlags.allowNewRegistrations) {
+      return 'New account registrations are temporarily paused by an administrator. Existing members can still sign in.';
+    }
+    if (fullName.trim().length < 2) {
+      return 'Please enter your full name (at least 2 characters).';
+    }
+    if (username.trim().length < 3) {
+      return 'Username must be at least 3 characters long.';
+    }
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      return 'Please enter a valid email address.';
+    }
+    if (password.length < 6) {
+      return 'Password must be at least 6 characters long.';
+    }
+    if (password !== confirmPassword) {
+      return 'Passwords do not match. Please retype your password to confirm.';
+    }
+    return null;
+  };
+
+  const handleNextSignupStep = () => {
+    setError(null);
+    const stepErr = validateSignupStep1();
+    if (stepErr) {
+      setError(stepErr);
+      return;
+    }
+    setSignupStep(2);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (mode === 'signup' && signupStep === 1) {
+      handleNextSignupStep();
+      return;
+    }
+
     setVerificationEmailSent(null);
     setShowVerificationModal(false);
     setSubmitting(true);
@@ -102,10 +148,10 @@ export const AuthPage: React.FC = () => {
           return;
         }
       } else {
-        if (!platformFlags.allowNewRegistrations) {
-          throw new Error(
-            'New account registrations are temporarily paused by an administrator. Existing members can still sign in.'
-          );
+        const step1Err = validateSignupStep1();
+        if (step1Err) {
+          setSignupStep(1);
+          throw new Error(step1Err);
         }
         if (!acceptedTerms) {
           throw new Error(
@@ -160,16 +206,18 @@ export const AuthPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-surface-soft flex flex-col justify-between py-8 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-surface-soft flex flex-col lg:flex-row">
       <SeoHead
         title={mode === 'signin' ? 'Sign In | Ideora' : 'Create Account | Ideora'}
         description="Sign in or create an Ideora account to publish ideas and collaborate with builders."
         canonicalPath="/auth"
         noindex
       />
-      {/* Standalone Brand Bar */}
-      <header className="mx-auto w-full max-w-xl flex items-center justify-between pb-4">
-        <Link to="/" className="flex items-center gap-2.5 group" title="Return to IDEORA">
+
+      {/* Independent Fixed/Sticky Left Showcase Panel (Desktop) */}
+      <aside className="hidden lg:flex lg:w-[44%] xl:w-[42%] lg:shrink-0 lg:sticky lg:top-0 lg:h-screen lg:overflow-hidden flex-col justify-between border-r border-surface-border bg-surface-white px-8 xl:px-12 py-8">
+        {/* Top Brand */}
+        <Link to="/" className="inline-flex items-center gap-2.5 group w-fit" title="Return to IDEORA">
           <div className="text-brand-royal group-hover:scale-105 transition-transform">
             <IdeoraLogo size={32} />
           </div>
@@ -182,18 +230,111 @@ export const AuthPage: React.FC = () => {
             </span>
           </div>
         </Link>
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-typography-slate hover:text-brand-royal transition-colors"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to Home</span>
-        </Link>
-      </header>
 
-      {/* Main Auth Card */}
-      <div className="mx-auto w-full max-w-xl my-auto">
-        <div className="rounded-2xl border border-surface-border bg-surface-white p-7 sm:p-9 shadow-sm">
+        {/* Center About Ideora Content */}
+        <div className="my-auto py-6 space-y-5 max-w-md">
+          <div className="space-y-3">
+            <div className="inline-flex items-center gap-2 rounded-full border border-brand-pale bg-brand-ice px-3 py-1 text-xs font-semibold text-brand-royal">
+              <Rocket className="h-3.5 w-3.5" />
+              <span>Collaborative Venture Ecosystem</span>
+            </div>
+            <h2 className="text-3xl xl:text-4xl font-light tracking-tight text-typography-navy font-heading leading-[1.15]">
+              Where unfinished ideas{' '}
+              <span className="text-brand-royal font-normal">find their builders.</span>
+            </h2>
+            <p className="text-sm text-typography-slate leading-relaxed">
+              Publish concepts safely, match with skilled developers, designers, and strategists, and turn raw sparks into shipped products — all in one workspace.
+            </p>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="flex items-start gap-3 rounded-2xl border border-surface-border bg-surface-soft/70 p-3.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-ice text-brand-royal">
+                <ShieldCheck className="h-4 w-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-typography-navy">
+                  Protected Teaser Mode by Default
+                </p>
+                <p className="mt-0.5 text-xs text-typography-slate leading-relaxed">
+                  Share your spark and open roles first. Builders request read-only access before you reveal your full blueprint.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3 rounded-2xl border border-surface-border bg-surface-soft/70 p-3.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-ice text-brand-royal">
+                <Users className="h-4 w-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-typography-navy">
+                  Smart Role &amp; Skill Matching
+                </p>
+                <p className="mt-0.5 text-xs text-typography-slate leading-relaxed">
+                  Ideora Match pairs open roles with verified builders based on real stack overlap — not noisy social feeds.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3 rounded-2xl border border-surface-border bg-surface-soft/70 p-3.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-ice text-brand-royal">
+                <Sparkles className="h-4 w-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-typography-navy">
+                  Workspaces, 1:1 Chat &amp; Ask ORA AI
+                </p>
+                <p className="mt-0.5 text-xs text-typography-slate leading-relaxed">
+                  Refine your pitch with ORA, manage 1-tap view approvals, and collaborate directly with your build pod.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Left Legal Footer */}
+        <div className="text-xs text-typography-muted space-x-2">
+          <span>&copy; {new Date().getFullYear()} IDEORA</span>
+          <span>&bull;</span>
+          <Link to="/privacy" className="hover:text-brand-royal hover:underline">
+            Privacy
+          </Link>
+          <span>&bull;</span>
+          <Link to="/terms" className="hover:text-brand-royal hover:underline">
+            Terms
+          </Link>
+        </div>
+      </aside>
+
+      {/* Independent Right Column (Scrolls independently while left stays locked) */}
+      <div className="flex-1 flex flex-col justify-between min-w-0 py-6 sm:py-8 px-4 sm:px-6 lg:px-10">
+        {/* Top Bar (Mobile/Tablet shows Brand + Back; Desktop shows Back to Home right-aligned) */}
+        <header className="mx-auto w-full max-w-xl flex items-center justify-between lg:justify-end pb-4">
+          <Link to="/" className="flex lg:hidden items-center gap-2.5 group" title="Return to IDEORA">
+            <div className="text-brand-royal group-hover:scale-105 transition-transform">
+              <IdeoraLogo size={32} />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xl font-light tracking-tight text-typography-navy font-heading">
+                IDEORA
+              </span>
+              <span className="rounded-full border border-brand-royal/25 bg-brand-ice/80 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-widest text-brand-royal">
+                Beta
+              </span>
+            </div>
+          </Link>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-typography-slate hover:text-brand-royal transition-colors"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to Home</span>
+          </Link>
+        </header>
+
+        {/* Main Auth Card */}
+        <div className="mx-auto w-full max-w-xl my-auto">
+          <div className="rounded-2xl border border-surface-border bg-surface-white p-6 sm:p-8 shadow-sm">
           <div className="inline-flex items-center gap-2 rounded-full bg-brand-ice px-3 py-1 text-xs font-semibold uppercase tracking-wider text-brand-royal mb-4">
             <Sparkles className="h-3.5 w-3.5" />
             {mode === 'signin' ? 'Welcome Back to IDEORA' : 'Join the Builder Network'}
@@ -216,8 +357,10 @@ export const AuthPage: React.FC = () => {
             type="button"
             onClick={() => {
               setMode('signin');
+              setSignupStep(1);
               setError(null);
               setShowPassword(false);
+              setShowConfirmPassword(false);
             }}
             className={`rounded-lg py-2 text-xs font-medium transition-all ${
               mode === 'signin'
@@ -231,8 +374,10 @@ export const AuthPage: React.FC = () => {
             type="button"
             onClick={() => {
               setMode('signup');
+              setSignupStep(1);
               setError(null);
               setShowPassword(false);
+              setShowConfirmPassword(false);
             }}
             className={`rounded-lg py-2 text-xs font-medium transition-all ${
               mode === 'signup'
@@ -243,6 +388,60 @@ export const AuthPage: React.FC = () => {
             Create Account
           </button>
         </div>
+
+        {/* 2-Step Signup Progress Indicator */}
+        {mode === 'signup' && (
+          <div className="mt-4 grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setSignupStep(1);
+              }}
+              className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition-all ${
+                signupStep === 1
+                  ? 'border-brand-royal bg-brand-ice/70 text-brand-royal'
+                  : 'border-brand-pale bg-surface-soft/70 text-typography-navy hover:border-brand-royal/60'
+              }`}
+            >
+              <span
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                  signupStep > 1
+                    ? 'bg-functional-success text-white'
+                    : 'bg-brand-royal text-white'
+                }`}
+              >
+                {signupStep > 1 ? <Check className="h-3 w-3" /> : '1'}
+              </span>
+              <span className="text-xs font-bold leading-tight">Account Details</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (signupStep === 1) {
+                  handleNextSignupStep();
+                }
+              }}
+              className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition-all ${
+                signupStep === 2
+                  ? 'border-brand-royal bg-brand-ice/70 text-brand-royal'
+                  : 'border-surface-border bg-surface-soft/40 text-typography-slate hover:border-brand-light'
+              }`}
+            >
+              <span
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                  signupStep === 2
+                    ? 'bg-brand-royal text-white'
+                    : 'bg-surface-border text-typography-slate'
+                }`}
+              >
+                2
+              </span>
+              <span className="text-xs font-bold leading-tight">Builder Profile</span>
+            </button>
+          </div>
+        )}
 
         {error && (
           <div
@@ -298,50 +497,168 @@ export const AuthPage: React.FC = () => {
         )}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          {mode === 'signup' && (
+          {/* SIGN IN OR SIGNUP STEP 1: ACCOUNT CREDENTIALS */}
+          {(mode === 'signin' || signupStep === 1) && (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-typography-navy mb-1.5">
-                    Full Name
-                  </label>
-                  <div className="relative">
-                    <UserIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-typography-muted" />
-                    <input
-                      type="text"
-                      required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Ada Lovelace"
-                      className="w-full rounded-xl border border-surface-border bg-surface-soft py-2.5 pl-10 pr-4 text-sm text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
-                    />
+              {mode === 'signup' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-typography-navy mb-1.5">
+                      Full Name
+                    </label>
+                    <div className="relative">
+                      <UserIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-typography-muted" />
+                      <input
+                        type="text"
+                        required
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Ada Lovelace"
+                        className="w-full rounded-xl border border-surface-border bg-surface-soft py-2.5 pl-10 pr-4 text-sm text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-typography-navy mb-1.5">
+                      Username
+                    </label>
+                    <div className="relative">
+                      <AtSign className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-typography-muted" />
+                      <input
+                        type="text"
+                        required
+                        minLength={3}
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                        placeholder="adalovelace"
+                        className="w-full rounded-xl border border-surface-border bg-surface-soft py-2.5 pl-10 pr-4 text-sm text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
+                      />
+                    </div>
                   </div>
                 </div>
+              )}
 
-                <div>
-                  <label className="block text-xs font-bold text-typography-navy mb-1.5">
-                    Username
-                  </label>
-                  <div className="relative">
-                    <AtSign className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-typography-muted" />
-                    <input
-                      type="text"
-                      required
-                      minLength={3}
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      placeholder="adalovelace"
-                      className="w-full rounded-xl border border-surface-border bg-surface-soft py-2.5 pl-10 pr-4 text-sm text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
-                    />
-                  </div>
+              <div>
+                <label className="block text-xs font-bold text-typography-navy mb-1.5">
+                  Email Address
+                </label>
+                <div className="relative">
+                  <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-typography-muted" />
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="builder@ideora.dev"
+                    className="w-full rounded-xl border border-surface-border bg-surface-soft py-2.5 pl-10 pr-4 text-sm text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
+                  />
                 </div>
               </div>
 
               <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-bold text-typography-navy">
+                    Password
+                  </label>
+                  {mode === 'signin' && (
+                    <Link
+                      to="/forgot-password"
+                      className="text-xs font-semibold text-brand-royal hover:text-brand-deep hover:underline transition-colors"
+                    >
+                      Forgot Password?
+                    </Link>
+                  )}
+                </div>
+                <div className="relative">
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-typography-muted" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full rounded-xl border border-surface-border bg-surface-soft py-2.5 pl-10 pr-10 text-sm text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-typography-muted hover:text-typography-navy transition-colors"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {mode === 'signup' && (
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-bold text-typography-navy">
+                      Confirm Password
+                    </label>
+                    {confirmPassword.length > 0 && (
+                      <span
+                        className={`text-[11px] font-semibold ${
+                          password === confirmPassword
+                            ? 'text-functional-success'
+                            : 'text-functional-error'
+                        }`}
+                      >
+                        {password === confirmPassword
+                          ? 'Passwords match'
+                          : 'Passwords do not match'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-typography-muted" />
+                    <input
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Retype your password"
+                      className={`w-full rounded-xl border bg-surface-soft py-2.5 pl-10 pr-10 text-sm text-typography-navy focus:bg-surface-white focus:outline-none ${
+                        confirmPassword.length > 0 && password !== confirmPassword
+                          ? 'border-functional-error focus:border-functional-error'
+                          : 'border-surface-border focus:border-brand-royal'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-typography-muted hover:text-typography-navy transition-colors"
+                      aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                      title={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                      aria-pressed={showConfirmPassword}
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* SIGNUP STEP 2: BUILDER PROFILE */}
+          {mode === 'signup' && signupStep === 2 && (
+            <div className="space-y-4 animate-in fade-in">
+              <div>
                 <label className="block text-xs font-bold text-typography-navy mb-1.5">
                   Primary Focus
                 </label>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => setRole('founder')}
@@ -355,7 +672,7 @@ export const AuthPage: React.FC = () => {
                       Idea Founder
                     </span>
                     <span className="mt-0.5 block text-[11px] opacity-80">
-                      Pitching concepts & assembling teams
+                      Pitching concepts &amp; assembling teams
                     </span>
                   </button>
                   <button
@@ -404,7 +721,7 @@ export const AuthPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-typography-navy mb-1.5">
-                  Short Bio
+                  Short Bio (Optional)
                 </label>
                 <textarea
                   rows={2}
@@ -414,120 +731,98 @@ export const AuthPage: React.FC = () => {
                   className="w-full rounded-xl border border-surface-border bg-surface-soft p-3 text-sm text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
                 />
               </div>
-            </>
-          )}
 
-          <div>
-            <label className="block text-xs font-bold text-typography-navy mb-1.5">
-              Email Address
-            </label>
-            <div className="relative">
-              <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-typography-muted" />
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="builder@ideora.dev"
-                className="w-full rounded-xl border border-surface-border bg-surface-soft py-2.5 pl-10 pr-4 text-sm text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-bold text-typography-navy">
-                Password
+              <label className="flex items-start gap-2.5 rounded-xl border border-surface-border bg-surface-soft/60 p-3 text-xs text-typography-slate cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  required
+                  checked={acceptedTerms}
+                  onChange={(e) => setAcceptedTerms(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-surface-border text-brand-royal focus:ring-brand-royal/40 shrink-0"
+                />
+                <span className="leading-relaxed">
+                  I agree to the{' '}
+                  <Link
+                    to="/terms"
+                    className="font-semibold text-brand-royal hover:underline"
+                  >
+                    Terms of Service
+                  </Link>{' '}
+                  and{' '}
+                  <Link
+                    to="/privacy"
+                    className="font-semibold text-brand-royal hover:underline"
+                  >
+                    Privacy Policy
+                  </Link>
+                  .
+                </span>
               </label>
-              {mode === 'signin' && (
-                <Link
-                  to="/forgot-password"
-                  className="text-xs font-semibold text-brand-royal hover:text-brand-deep hover:underline transition-colors"
-                >
-                  Forgot Password?
-                </Link>
-              )}
             </div>
-            <div className="relative">
-              <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-typography-muted" />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                required
-                minLength={6}
-                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full rounded-xl border border-surface-border bg-surface-soft py-2.5 pl-10 pr-10 text-sm text-typography-navy focus:border-brand-royal focus:bg-surface-white focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-typography-muted hover:text-typography-navy transition-colors"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                title={showPassword ? 'Hide password' : 'Show password'}
-                aria-pressed={showPassword}
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-          </div>
-
-          {mode === 'signup' && (
-            <label className="flex items-start gap-2.5 rounded-xl border border-surface-border bg-surface-soft/60 p-3 text-xs text-typography-slate cursor-pointer select-none">
-              <input
-                type="checkbox"
-                required
-                checked={acceptedTerms}
-                onChange={(e) => setAcceptedTerms(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-surface-border text-brand-royal focus:ring-brand-royal/40 shrink-0"
-              />
-              <span className="leading-relaxed">
-                I agree to the{' '}
-                <Link
-                  to="/terms"
-                  className="font-semibold text-brand-royal hover:underline"
-                >
-                  Terms of Service
-                </Link>{' '}
-                and{' '}
-                <Link
-                  to="/privacy"
-                  className="font-semibold text-brand-royal hover:underline"
-                >
-                  Privacy Policy
-                </Link>
-                .
-              </span>
-            </label>
           )}
 
+          {/* Submit / Step Actions */}
           <div className={mode === 'signin' && lastAuthMethod === 'email' ? 'relative pt-1' : 'relative'}>
             {mode === 'signin' && lastAuthMethod === 'email' && (
               <span className="pointer-events-none absolute -top-2 right-3 z-10 inline-flex items-center rounded-full border border-brand-royal/30 bg-surface-white px-2.5 py-0.5 text-[10px] font-semibold tracking-wide text-brand-royal shadow-sm">
                 Last used
               </span>
             )}
-            <button
-              type="submit"
-              disabled={
-                submitting ||
-                oauthProviderLoading !== null ||
-                (mode === 'signup' && !platformFlags.allowNewRegistrations)
-              }
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-brand-royal px-5 py-3 text-sm font-semibold text-white shadow-md shadow-brand-royal/20 hover:bg-brand-deep transition-all disabled:opacity-60"
-            >
-              <span>
-                {submitting
-                  ? 'Authenticating...'
-                  : mode === 'signin'
-                    ? 'Sign In'
-                    : !platformFlags.allowNewRegistrations
-                      ? 'Registrations Temporarily Paused'
-                      : 'Create Builder Account'}
-              </span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
+            {mode === 'signup' && signupStep === 2 ? (
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setError(null);
+                    setSignupStep(1);
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-surface-border bg-surface-soft px-4 py-3 text-sm font-semibold text-typography-navy hover:bg-surface-light transition-colors disabled:opacity-60"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>Back</span>
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    submitting ||
+                    oauthProviderLoading !== null ||
+                    !platformFlags.allowNewRegistrations
+                  }
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-brand-royal px-5 py-3 text-sm font-semibold text-white shadow-md shadow-brand-royal/20 hover:bg-brand-deep transition-all disabled:opacity-60"
+                >
+                  <span>
+                    {submitting
+                      ? 'Creating Account...'
+                      : !platformFlags.allowNewRegistrations
+                        ? 'Registrations Paused'
+                        : 'Create Builder Account'}
+                  </span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="submit"
+                disabled={
+                  submitting ||
+                  oauthProviderLoading !== null ||
+                  (mode === 'signup' && !platformFlags.allowNewRegistrations)
+                }
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-brand-royal px-5 py-3 text-sm font-semibold text-white shadow-md shadow-brand-royal/20 hover:bg-brand-deep transition-all disabled:opacity-60"
+              >
+                <span>
+                  {submitting
+                    ? 'Authenticating...'
+                    : mode === 'signin'
+                      ? 'Sign In'
+                      : !platformFlags.allowNewRegistrations
+                        ? 'Registrations Temporarily Paused'
+                        : 'Continue to Profile'}
+                </span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </form>
 
@@ -633,21 +928,22 @@ export const AuthPage: React.FC = () => {
             .
           </p>
         </div>
-      </div>
-    </div>
+        </div>
+        </div>
 
-      {/* Discreet Auth Footer */}
-      <footer className="pt-8 text-center text-xs text-typography-muted space-x-2">
-        <span>&copy; {new Date().getFullYear()} IDEORA &bull; Where ideas find their builders.</span>
-        <span>&bull;</span>
-        <Link to="/privacy" className="hover:text-brand-royal hover:underline">
-          Privacy Policy
-        </Link>
-        <span>&bull;</span>
-        <Link to="/terms" className="hover:text-brand-royal hover:underline">
-          Terms of Service
-        </Link>
-      </footer>
+        {/* Discreet Auth Footer (Mobile/Tablet only; desktop shows in left panel) */}
+        <footer className="lg:hidden pt-8 text-center text-xs text-typography-muted space-x-2">
+          <span>&copy; {new Date().getFullYear()} IDEORA &bull; Where ideas find their builders.</span>
+          <span>&bull;</span>
+          <Link to="/privacy" className="hover:text-brand-royal hover:underline">
+            Privacy Policy
+          </Link>
+          <span>&bull;</span>
+          <Link to="/terms" className="hover:text-brand-royal hover:underline">
+            Terms of Service
+          </Link>
+        </footer>
+      </div>
 
       <EmailVerificationModal
         isOpen={showVerificationModal && Boolean(verificationEmailSent)}

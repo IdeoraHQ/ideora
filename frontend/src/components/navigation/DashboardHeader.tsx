@@ -85,12 +85,16 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       );
     }
     setIsNotifOpen(false);
-    if (notif.type === 'new_message') {
+    if (notif.type === 'platform_announcement') {
+      navigate('/updates');
+    } else if (notif.type === 'new_message') {
       navigate('/messages');
     } else if (notif.type === 'collaboration_request') {
       navigate('/dashboard?tab=incoming');
     } else if (notif.idea?.slug) {
       navigate(`/ideas/${notif.idea.slug}`);
+    } else if (notif.type === 'admin_message') {
+      navigate('/updates');
     } else {
       navigate('/dashboard');
     }
@@ -143,7 +147,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       </div>
 
       {/* Center: Search Interface (Desktop & Tablet) */}
-      <div className="hidden sm:flex flex-1 max-w-md mx-6">
+      <div className="hidden sm:flex flex-1 max-w-[230px] md:max-w-xs lg:max-w-md mx-3 lg:mx-6">
         <form onSubmit={handleSearchSubmit} className="relative w-full">
           <Search
             className={cn(
@@ -167,8 +171,11 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       </div>
 
       {/* Right: Actions, Notifications & Profile */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-        <div className="hidden md:inline-flex">
+      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <div className="hidden md:inline-flex xl:hidden">
+          <ThemeToggle variant="icon" />
+        </div>
+        <div className="hidden xl:inline-flex">
           <ThemeToggle variant="compact" />
         </div>
         {/* Quick Publish for tablets/mobile header */}
@@ -348,7 +355,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   {profile.full_name?.charAt(0).toUpperCase() || 'U'}
                 </div>
               )}
-              <span className="max-w-[110px] truncate text-left">
+              <span className="hidden lg:inline max-w-[110px] truncate text-left">
                 {profile.full_name}
               </span>
             </button>

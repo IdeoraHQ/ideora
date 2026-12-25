@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, Link, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   MessageSquarePlus,
   Sparkles,
+  Megaphone,
   type LucideIcon,
 } from 'lucide-react';
 import { IdeoraLogo } from '@/components/IdeoraLogo';
@@ -31,9 +32,21 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   unreadNotificationsCount = 0,
   unreadMessagesCount = 0,
 }) => {
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1100 : false
+  );
   const { profile, signOut } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 1099px)');
+    const syncCollapse = (matches: boolean) => {
+      setIsCollapsed(matches);
+    };
+    const handleChange = (e: MediaQueryListEvent) => syncCollapse(e.matches);
+    media.addEventListener('change', handleChange);
+    return () => media.removeEventListener('change', handleChange);
+  }, []);
 
   const handleSignOut = async () => {
     await signOut();
@@ -67,6 +80,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
       icon: Bell,
       count: unreadNotificationsCount,
     },
+    { label: 'Updates', to: '/updates', icon: Megaphone },
     { label: 'Feedback', to: '/feedback', icon: MessageSquarePlus },
     { label: 'Settings', to: '/settings', icon: Settings },
     ...(profile?.role === 'admin'

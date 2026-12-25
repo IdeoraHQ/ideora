@@ -65,8 +65,8 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
       className={cn(
         'grid gap-3 sm:gap-4',
         totalUpvotesCount !== undefined
-          ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
-          : 'grid-cols-2 lg:grid-cols-4'
+          ? 'grid-cols-2 md:grid-cols-3 xl:grid-cols-5'
+          : 'grid-cols-2 xl:grid-cols-4'
       )}
     >
       {stats.map((stat) => {
@@ -79,8 +79,8 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
               stat.highlight && 'border-functional-warning/40 bg-functional-warning-light/20'
             )}
           >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-typography-muted truncate">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-typography-muted leading-snug">
                 {stat.label}
               </span>
               <div

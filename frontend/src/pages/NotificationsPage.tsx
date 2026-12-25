@@ -221,9 +221,16 @@ export const NotificationsPage: React.FC = () => {
       return;
     }
 
-    if (notif.type === 'platform_announcement' || notif.type === 'admin_message') {
+    if (notif.type === 'platform_announcement') {
+      navigate('/updates');
+      return;
+    }
+
+    if (notif.type === 'admin_message') {
       if (notif.idea?.slug) {
         navigate(`/ideas/${notif.idea.slug}`);
+      } else {
+        navigate('/updates');
       }
       return;
     }

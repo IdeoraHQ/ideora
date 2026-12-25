@@ -37,7 +37,7 @@ const THEME_OPTIONS: ThemeOption[] = [
 ];
 
 interface ThemeToggleProps {
-  variant?: 'compact' | 'cards';
+  variant?: 'compact' | 'cards' | 'icon';
   className?: string;
 }
 
@@ -46,6 +46,31 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({
   className,
 }) => {
   const { theme, resolvedTheme, setTheme, savingTheme } = useTheme();
+
+  if (variant === 'icon') {
+    const order: ThemePreference[] = ['light', 'dark', 'system'];
+    const currentIndex = order.indexOf(theme);
+    const nextTheme = order[(currentIndex + 1) % order.length];
+    const currentOption =
+      THEME_OPTIONS.find((opt) => opt.value === theme) ?? THEME_OPTIONS[0];
+    const Icon = currentOption.icon;
+
+    return (
+      <button
+        type="button"
+        disabled={savingTheme}
+        onClick={() => void setTheme(nextTheme)}
+        aria-label={`Theme: ${currentOption.label}. Click to switch to ${nextTheme}`}
+        title={`Theme: ${currentOption.label} (click to switch)`}
+        className={cn(
+          'inline-flex h-9 w-9 items-center justify-center rounded-xl border border-surface-border bg-surface-soft text-typography-slate hover:bg-surface-light hover:text-typography-navy transition-colors disabled:opacity-60',
+          className
+        )}
+      >
+        <Icon className="h-4 w-4" />
+      </button>
+    );
+  }
 
   if (variant === 'cards') {
     return (

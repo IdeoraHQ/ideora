@@ -81,8 +81,12 @@ export const Navbar: React.FC = () => {
       );
     }
     setNotifOpen(false);
-    if (notif.idea?.slug) {
+    if (notif.type === 'platform_announcement') {
+      navigate('/updates');
+    } else if (notif.idea?.slug) {
       navigate(`/ideas/${notif.idea.slug}`);
+    } else if (notif.type === 'admin_message') {
+      navigate('/updates');
     } else {
       navigate('/dashboard');
     }
@@ -103,12 +107,12 @@ export const Navbar: React.FC = () => {
     <header className="sticky top-0 z-50 border-b border-surface-border bg-surface-white/90 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         {/* Brand */}
-        <Link to="/" className="flex items-center gap-3 group">
+        <Link to="/" className="flex items-center gap-2.5 lg:gap-3 shrink-0 group">
           <div className="text-brand-royal group-hover:scale-105 transition-transform">
-            <IdeoraLogo size={34} />
+            <IdeoraLogo size={32} />
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-2xl font-light tracking-tight text-typography-navy font-heading">
+          <div className="flex items-center gap-1.5 lg:gap-2">
+            <span className="text-xl lg:text-2xl font-light tracking-tight text-typography-navy font-heading">
               IDEORA
             </span>
             <span className="rounded-full border border-brand-royal/25 bg-brand-ice/80 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-widest text-brand-royal">
@@ -118,10 +122,10 @@ export const Navbar: React.FC = () => {
         </Link>
 
         {/* Navigation */}
-        <nav className="hidden md:flex items-center gap-1">
+        <nav className="hidden md:flex items-center gap-0.5 lg:gap-1 min-w-0">
           <Link
             to="/"
-            className={`px-3.5 py-2 text-sm font-medium rounded-lg transition-colors ${
+            className={`whitespace-nowrap px-2.5 lg:px-3.5 py-2 text-xs lg:text-sm font-medium rounded-lg transition-colors ${
               isActive('/')
                 ? 'bg-brand-ice text-brand-royal'
                 : 'text-typography-slate hover:text-typography-navy hover:bg-surface-light'
@@ -131,40 +135,40 @@ export const Navbar: React.FC = () => {
           </Link>
           <Link
             to="/explore"
-            className={`flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium rounded-lg transition-colors ${
+            className={`whitespace-nowrap flex items-center gap-1.5 px-2.5 lg:px-3.5 py-2 text-xs lg:text-sm font-medium rounded-lg transition-colors ${
               isActive('/explore')
                 ? 'bg-brand-ice text-brand-royal'
                 : 'text-typography-slate hover:text-typography-navy hover:bg-surface-light'
             }`}
           >
-            <Compass className="h-4 w-4" />
+            <Compass className="hidden lg:inline h-4 w-4 shrink-0" />
             Explore Ideas
           </Link>
           <Link
             to="/match"
-            className={`flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium rounded-lg transition-colors ${
+            className={`whitespace-nowrap flex items-center gap-1.5 px-2.5 lg:px-3.5 py-2 text-xs lg:text-sm font-medium rounded-lg transition-colors ${
               isActive('/match')
                 ? 'bg-brand-ice text-brand-royal'
                 : 'text-typography-slate hover:text-typography-navy hover:bg-surface-light'
             }`}
           >
-            <Sparkles className="h-4 w-4" />
+            <Sparkles className="hidden lg:inline h-4 w-4 shrink-0" />
             Ideora Match
           </Link>
           <Link
             to="/people"
-            className={`flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium rounded-lg transition-colors ${
+            className={`whitespace-nowrap flex items-center gap-1.5 px-2.5 lg:px-3.5 py-2 text-xs lg:text-sm font-medium rounded-lg transition-colors ${
               isActive('/people')
                 ? 'bg-brand-ice text-brand-royal'
                 : 'text-typography-slate hover:text-typography-navy hover:bg-surface-light'
             }`}
           >
-            <Users className="h-4 w-4" />
+            <Users className="hidden lg:inline h-4 w-4 shrink-0" />
             People
           </Link>
           <Link
             to="/about"
-            className={`px-3.5 py-2 text-sm font-medium rounded-lg transition-colors ${
+            className={`whitespace-nowrap px-2.5 lg:px-3.5 py-2 text-xs lg:text-sm font-medium rounded-lg transition-colors ${
               isActive('/about')
                 ? 'bg-brand-ice text-brand-royal'
                 : 'text-typography-slate hover:text-typography-navy hover:bg-surface-light'
@@ -175,8 +179,11 @@ export const Navbar: React.FC = () => {
         </nav>
 
         {/* Actions */}
-        <div className="flex items-center gap-2.5">
-          <div className="hidden sm:inline-flex">
+        <div className="flex items-center gap-2 lg:gap-2.5 shrink-0">
+          <div className="hidden sm:inline-flex xl:hidden">
+            <ThemeToggle variant="icon" />
+          </div>
+          <div className="hidden xl:inline-flex">
             <ThemeToggle variant="compact" />
           </div>
 
@@ -333,7 +340,7 @@ export const Navbar: React.FC = () => {
                       {profile.full_name.charAt(0).toUpperCase()}
                     </div>
                   )}
-                  <span className="max-w-[100px] truncate">
+                  <span className="hidden lg:inline max-w-[100px] truncate">
                     {profile.full_name}
                   </span>
                 </button>

@@ -852,6 +852,21 @@ export interface Database {
           open_roles: number;
         }[];
       };
+      get_platform_updates: {
+        Args: {
+          p_limit?: number;
+        };
+        Returns: {
+          id: string;
+          subject: string;
+          body: string;
+          cta_label: string | null;
+          cta_path: string | null;
+          audience_segment: string | null;
+          sent_at: string | null;
+          created_at: string;
+        }[];
+      };
       get_my_account_restriction: {
         Args: Record<PropertyKey, never>;
         Returns: {

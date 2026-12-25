@@ -130,6 +130,13 @@ export const Footer: React.FC = () => {
               About
             </Link>
             <span aria-hidden="true">&bull;</span>
+            <Link
+              to="/updates"
+              className="text-slate-300 hover:text-white transition-colors"
+            >
+              Updates
+            </Link>
+            <span aria-hidden="true">&bull;</span>
             <a
               href="mailto:hello@ideorahq.top"
               className="text-slate-300 hover:text-white transition-colors"

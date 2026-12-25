@@ -186,9 +186,9 @@ export const HomePage: React.FC = () => {
       {/* 1. HERO SECTION (Reference: Give Your Ideas A Second Life + Floating Preview) */}
       {/* ========================================================================= */}
       <section className="relative px-4 pt-12 pb-16 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12 items-center">
           {/* Left Column: Headline, Subtitle, CTAs & Trust Badges */}
-          <div className="lg:col-span-7 space-y-6 text-left">
+          <div className="md:col-span-6 lg:col-span-7 space-y-6 text-left">
             {/* Pill: Turn Ideas into Impact */}
             <div className="inline-flex items-center gap-2 rounded-full border border-brand-pale bg-brand-ice px-4 py-1.5 text-xs font-semibold text-brand-royal shadow-2xs">
               <span className="h-2 w-2 rounded-full bg-brand-royal animate-pulse" />
@@ -258,8 +258,8 @@ export const HomePage: React.FC = () => {
           </div>
 
           {/* Right Column: Hero Live Mockup Card */}
-          <div className="lg:col-span-5 relative">
-            <div className="relative mx-auto max-w-md rounded-3xl border border-surface-border/80 bg-surface-white p-6 sm:p-7 shadow-2xl shadow-brand-royal/10 transition-transform duration-300 hover:-translate-y-1">
+          <div className="md:col-span-6 lg:col-span-5 relative">
+            <div className="relative mx-auto md:mx-0 md:ml-auto w-full max-w-md rounded-3xl border border-surface-border/80 bg-surface-white p-5 sm:p-6 lg:p-7 shadow-2xl shadow-brand-royal/10 transition-transform duration-300 hover:-translate-y-1">
               {/* Fake search header */}
               <div className="flex items-center justify-between pb-4 border-b border-surface-border">
                 <div className="flex items-center gap-2">
@@ -533,8 +533,8 @@ export const HomePage: React.FC = () => {
           </div>
 
           {loading ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {[1, 2, 3].map((i) => (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {[1, 2].map((i) => (
                 <div
                   key={i}
                   className="rounded-2xl border border-surface-border bg-surface-soft p-6 h-64 animate-pulse"
@@ -561,8 +561,8 @@ export const HomePage: React.FC = () => {
                   </Link>
                 </div>
               )}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {featuredIdeas.slice(0, 3).map((idea) => (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {featuredIdeas.slice(0, 2).map((idea) => (
                   <IdeaCard
                     key={idea.id}
                     idea={idea}

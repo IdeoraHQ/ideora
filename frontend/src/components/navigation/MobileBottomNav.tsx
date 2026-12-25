@@ -21,6 +21,7 @@ import {
   LogIn,
   LogOut,
   Sparkles,
+  Megaphone,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { ThemeToggle } from '@/components/common';
@@ -71,6 +72,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           icon: Bell,
           count: effectiveNotifCount,
         },
+        { label: 'Updates', to: '/updates', icon: Megaphone },
         { label: 'Feedback', to: '/feedback', icon: MessageSquarePlus },
         { label: 'My Profile', to: profilePath, icon: UserIcon },
         { label: 'Settings', to: '/settings', icon: Settings },
@@ -80,6 +82,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           : []),
       ]
     : [
+        { label: 'Platform Updates', to: '/updates', icon: Megaphone },
         { label: 'About Ideora', to: '/about', icon: Info },
         { label: 'Sign In', to: '/auth', icon: LogIn },
       ];
@@ -88,6 +91,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     '/projects',
     '/messages',
     '/notifications',
+    '/updates',
     '/feedback',
     '/settings',
     '/admin',

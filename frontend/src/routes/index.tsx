@@ -28,6 +28,9 @@ const IdeoraMatchPage = lazy(() =>
 const AboutPage = lazy(() =>
   import('@/pages/AboutPage').then((m) => ({ default: m.AboutPage }))
 );
+const UpdatesPage = lazy(() =>
+  import('@/pages/UpdatesPage').then((m) => ({ default: m.UpdatesPage }))
+);
 const AuthPage = lazy(() =>
   import('@/pages/AuthPage').then((m) => ({ default: m.AuthPage }))
 );
@@ -205,6 +208,7 @@ export const AppRoutes: React.FC = () => {
         <Route path="match" element={<IdeoraMatchPage />} />
         <Route path="people" element={<PeoplePage />} />
         <Route path="about" element={<AboutPage />} />
+        <Route path="updates" element={<UpdatesPage />} />
         <Route path="ideas/new" element={<CreateIdeaPage />} />
         <Route path="ideas/:slug" element={<IdeaDetailPage />} />
         <Route path="profile" element={<ProfilePage />} />
