@@ -8,7 +8,6 @@ Disallow: /settings
 Disallow: /projects
 Disallow: /feedback
 Disallow: /ideas/new
-Disallow: /auth
 Disallow: /forgot-password
 Disallow: /reset-password
 

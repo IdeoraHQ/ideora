@@ -10,12 +10,11 @@ import {
   Briefcase,
   X,
   UserPlus,
-  Lock,
 } from 'lucide-react';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { CustomSelect } from '@/components/common/CustomSelect';
 import { DirectCollaborateModal, DirectCollaborateRecipient } from '@/components/collaborations/DirectCollaborateModal';
-import { fetchPlatformStats, searchDiscoverablePeople, type PlatformStats } from '@/services/api';
+import { searchDiscoverablePeople } from '@/services/api';
 import { useAuth } from '@/context/AuthContext';
 import { DiscoverablePerson } from '@/types';
 
@@ -44,11 +43,10 @@ const SKILL_FILTER_OPTIONS = [
 ];
 
 export const PeoplePage: React.FC = () => {
-  const { profile, isAuthenticated, loading: authLoading } = useAuth();
+  const { profile, isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
   const [people, setPeople] = useState<DiscoverablePerson[]>([]);
-  const [platformStats, setPlatformStats] = useState<PlatformStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -72,17 +70,8 @@ export const PeoplePage: React.FC = () => {
   }, [interestFilter]);
 
   const loadPeople = useCallback(async () => {
-    if (authLoading) return;
     setLoading(true);
     setError(null);
-
-    if (!isAuthenticated) {
-      const stats = await fetchPlatformStats();
-      setPlatformStats(stats);
-      setPeople([]);
-      setLoading(false);
-      return;
-    }
 
     const { data, error: fetchErr } = await searchDiscoverablePeople({
       search: debouncedSearch || undefined,
@@ -100,7 +89,7 @@ export const PeoplePage: React.FC = () => {
       setPeople(data);
     }
     setLoading(false);
-  }, [authLoading, isAuthenticated, debouncedSearch, skillFilter, roleFilter, debouncedInterest]);
+  }, [debouncedSearch, skillFilter, roleFilter, debouncedInterest]);
 
   useEffect(() => {
     loadPeople();
@@ -157,7 +146,7 @@ export const PeoplePage: React.FC = () => {
               </p>
             </div>
 
-            {isAuthenticated && (
+            {isAuthenticated ? (
               <Link
                 to="/settings"
                 className="inline-flex items-center gap-2 self-start md:self-auto rounded-xl border border-surface-border bg-surface-white px-4 py-2.5 text-xs font-semibold text-typography-navy hover:border-brand-royal/40 hover:bg-surface-light transition-colors"
@@ -165,62 +154,20 @@ export const PeoplePage: React.FC = () => {
                 <Sparkles className="h-3.5 w-3.5 text-brand-royal" />
                 Update Your Collaboration Profile
               </Link>
+            ) : (
+              <Link
+                to="/auth"
+                state={{ from: '/people' }}
+                className="inline-flex items-center gap-2 self-start md:self-auto rounded-xl bg-brand-royal px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-brand-deep transition-colors"
+              >
+                <span>Sign In to Collaborate</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             )}
           </div>
 
-          {!authLoading && !isAuthenticated ? (
-            <div className="rounded-3xl border border-surface-border bg-surface-white p-8 sm:p-12 shadow-2xs text-center max-w-2xl mx-auto space-y-6">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-ice border border-brand-pale text-brand-royal">
-                <Lock className="h-6 w-6" />
-              </div>
-
-              <div className="space-y-2">
-                <h2 className="text-2xl sm:text-3xl font-light text-typography-navy font-heading tracking-tight">
-                  Sign in to discover {loading ? '...' : platformStats?.totalBuilders ?? 0} builders
-                </h2>
-                <p className="text-sm text-typography-slate leading-relaxed max-w-lg mx-auto">
-                  {loading ? 'Creators and builders' : `${platformStats?.totalBuilders ?? 0} creators and builders`} are registered on Ideora with {loading ? 'active' : platformStats?.totalIdeas ?? 0} published ideas. Sign in or create an account to browse profiles, filter by skills, and send collaboration requests.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 max-w-xs mx-auto">
-                <div className="rounded-2xl border border-surface-border bg-surface-soft p-3">
-                  <Users className="mx-auto h-4 w-4 text-brand-royal mb-1" />
-                  <span className="block text-lg font-bold text-typography-navy font-heading">
-                    {loading ? '-' : platformStats?.totalBuilders ?? 0}
-                  </span>
-                  <span className="block text-[11px] text-typography-slate">Creators &amp; Builders</span>
-                </div>
-                <div className="rounded-2xl border border-surface-border bg-surface-soft p-3">
-                  <Lightbulb className="mx-auto h-4 w-4 text-brand-royal mb-1" />
-                  <span className="block text-lg font-bold text-typography-navy font-heading">
-                    {loading ? '-' : platformStats?.totalIdeas ?? 0}
-                  </span>
-                  <span className="block text-[11px] text-typography-slate">Published Ideas</span>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={() => navigate('/auth', { state: { from: '/people' } })}
-                  className="inline-flex items-center gap-2 rounded-xl bg-brand-royal px-6 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm hover:bg-brand-deep transition-colors"
-                >
-                  <span>Sign In or Create Account</span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-                <Link
-                  to="/"
-                  className="inline-flex items-center gap-2 rounded-xl border border-surface-border bg-surface-soft px-5 py-2.5 text-xs sm:text-sm font-semibold text-typography-navy hover:border-brand-pale transition-colors"
-                >
-                  <span>Back to Home</span>
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <>
-              {/* Search & Filters */}
-              <div className="rounded-2xl border border-surface-border bg-surface-white p-4 sm:p-5 shadow-xs space-y-3">
+          {/* Search & Filters */}
+          <div className="rounded-2xl border border-surface-border bg-surface-white p-4 sm:p-5 shadow-xs space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {/* Search by name or username */}
               <div className="relative">
@@ -353,7 +300,11 @@ export const PeoplePage: React.FC = () => {
                     <div className="space-y-4">
                       {/* Identity */}
                       <div className="flex items-start justify-between gap-3">
-                        <Link to={profileHref} className="flex items-center gap-3 min-w-0 group">
+                        <Link
+                          to={isAuthenticated ? profileHref : '/auth'}
+                          state={isAuthenticated ? undefined : { from: profileHref }}
+                          className="flex items-center gap-3 min-w-0 group"
+                        >
                           {person.avatar_url ? (
                             <img
                               src={person.avatar_url}
@@ -440,10 +391,11 @@ export const PeoplePage: React.FC = () => {
                     {/* Footer Actions */}
                     <div className="mt-5 pt-4 border-t border-surface-border flex items-center justify-between gap-2">
                       <Link
-                        to={profileHref}
+                        to={isAuthenticated ? profileHref : '/auth'}
+                        state={isAuthenticated ? undefined : { from: profileHref }}
                         className="inline-flex items-center gap-1 text-xs font-semibold text-typography-slate hover:text-brand-royal transition-colors"
                       >
-                        View Profile
+                        {isAuthenticated ? 'View Profile' : 'Sign in to View Profile'}
                         <ArrowRight className="h-3.5 w-3.5" />
                       </Link>
 
@@ -462,8 +414,6 @@ export const PeoplePage: React.FC = () => {
                 );
               })}
             </div>
-          )}
-            </>
           )}
         </div>
       </div>
