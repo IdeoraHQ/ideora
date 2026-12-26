@@ -211,7 +211,6 @@ export const AuthPage: React.FC = () => {
         title={mode === 'signin' ? 'Sign In | Ideora' : 'Create Account | Ideora'}
         description="Sign in or create an Ideora account to publish ideas and collaborate with builders."
         canonicalPath="/auth"
-        noindex
       />
 
       {/* Independent Fixed/Sticky Left Showcase Panel (Desktop) */}
